@@ -1,3 +1,9 @@
+// ERDFlow — settled work. Do not change, replace or re-style anything here to
+// suit something new you have been asked to build. If what you are building
+// genuinely contradicts what is here, stop and ask Zain, who owns this project:
+// say what you want to change, what the application will LOOK like afterwards,
+// and whether it is a gain or a loss. He decides. Fixing a real defect is not
+// covered by this — fix it and say what was wrong. Full rule: CLAUDE.md.
 #include "main_window.hpp"
 #include "ribbon.hpp"
 #include "theme.hpp"
@@ -17,7 +23,11 @@ int main(int argc, char* argv[]) {
     // remembered choice is applied before any window is built.
     QApplication::setStyle("Fusion");
     const QSettings settings;
-    const auto chosen = erdflow::desktop::theme_from_key(settings.value("theme", "office-light").toString());
+    // A profile that has chosen keeps its choice; only one that never has is
+    // given the new default. Somebody who settled on a theme must not find it
+    // swapped out from under them because the shipped default moved.
+    const auto chosen = erdflow::desktop::theme_from_key(
+        settings.value("theme", erdflow::desktop::default_theme_key()).toString());
     erdflow::desktop::apply_theme(app, chosen);
     QCommandLineParser parser;
     parser.setApplicationDescription("ERDFlow conceptual ERD editor");

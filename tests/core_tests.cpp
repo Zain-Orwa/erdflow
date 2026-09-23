@@ -1,3 +1,9 @@
+// ERDFlow — settled work. Do not change, replace or re-style anything here to
+// suit something new you have been asked to build. If what you are building
+// genuinely contradicts what is here, stop and ask Zain, who owns this project:
+// say what you want to change, what the application will LOOK like afterwards,
+// and whether it is a gain or a loss. He decides. Fixing a real defect is not
+// covered by this — fix it and say what was wrong. Full rule: CLAUDE.md.
 #include "application/editor.hpp"
 #include "domain/schema_preview.hpp"
 
@@ -417,18 +423,18 @@ void hostile_schema_state_is_rejected() {
     // A column the schema added has to be added to something, and is held to
     // the same name, identity and type rules a drawn attribute is held to.
     auto malformed = original;
-    malformed.schema.added[ElementRef{EntityId{ids.next()}}] = malformed.schema.added.at(ElementRef{person});
+    malformed.schema.added[relation_from(ElementRef{EntityId{ids.next()}})] = malformed.schema.added.at(relation_from(ElementRef{person}));
     CHECK(has_issue(malformed, "schema.table.missing"));
     CHECK(!editor.replace_project(malformed));
     malformed = original;
-    malformed.schema.added.at(ElementRef{person}).front().name.clear();
+    malformed.schema.added.at(relation_from(ElementRef{person})).front().name.clear();
     CHECK(has_issue(malformed, "schema.column.name.invalid"));
     malformed = original;
-    malformed.schema.added.at(ElementRef{person}).front().id = SchemaColumnId{person.value};
+    malformed.schema.added.at(relation_from(ElementRef{person})).front().id = SchemaColumnId{person.value};
     CHECK(has_issue(malformed, "identity.duplicate"));
     malformed = original;
     {
-        auto& column = malformed.schema.added.at(ElementRef{person}).front();
+        auto& column = malformed.schema.added.at(relation_from(ElementRef{person})).front();
         column.logical_type = LogicalType::Decimal;
         column.length = 4;
         column.scale = 9;
@@ -442,26 +448,26 @@ void hostile_schema_state_is_rejected() {
 
     // The arrangement is held to the bounds the diagram's layout is held to.
     malformed = original;
-    malformed.schema_layout.tables[ElementRef{EntityId{ids.next()}}] = Point{5, 5};
+    malformed.schema_layout.tables[relation_from(ElementRef{EntityId{ids.next()}})] = Point{5, 5};
     CHECK(has_issue(malformed, "schema.layout.reference.missing"));
     malformed = original;
-    malformed.schema_layout.tables.at(ElementRef{person}) =
+    malformed.schema_layout.tables.at(relation_from(ElementRef{person})) =
         Point{std::numeric_limits<double>::infinity(), 0};
     CHECK(has_issue(malformed, "schema.layout.bounds.invalid"));
     malformed = original;
-    malformed.schema_layout.widths[ElementRef{person}] = -30;
+    malformed.schema_layout.widths[relation_from(ElementRef{person})] = -30;
     CHECK(has_issue(malformed, "schema.layout.size.invalid"));
 
     // And a shaped line has to be drawn from a link that is still there.
     malformed = original;
-    malformed.schema_layout.lines[LinkSource{ParticipantId{ids.next()}}] = SchemaLine{{Point{1, 1}}, {}, {}};
+    malformed.schema_layout.lines[foreign_key_from(LinkSource{ParticipantId{ids.next()}})] = SchemaLine{{Point{1, 1}}, {}, {}};
     CHECK(has_issue(malformed, "schema.line.reference.missing"));
     malformed = original;
-    malformed.schema_layout.lines[LinkSource{name}] =
+    malformed.schema_layout.lines[foreign_key_from(LinkSource{name})] =
         SchemaLine{{Point{std::numeric_limits<double>::quiet_NaN(), 0}}, {}, {}};
     CHECK(has_issue(malformed, "schema.line.route.invalid"));
     malformed = original;
-    malformed.schema_layout.lines[LinkSource{name}] = SchemaLine{{}, SchemaEnd{false, Point{1e12, 0}}, {}};
+    malformed.schema_layout.lines[foreign_key_from(LinkSource{name})] = SchemaLine{{}, SchemaEnd{false, Point{1e12, 0}}, {}};
     CHECK(has_issue(malformed, "schema.line.end.invalid"));
 
     // Nothing hostile was let through, so the editor still holds what it held.
@@ -498,7 +504,7 @@ void schema_column_identities_are_guarded() {
     // Opening a project hands the guard the schema's identities too, so a
     // column's identity cannot afterwards be given to something new.
     const auto saved = editor.project();
-    const auto column = saved.schema.added.at(ElementRef{person}).front().id;
+    const auto column = saved.schema.added.at(relation_from(ElementRef{person})).front().id;
     Editor opened(ids);
     CHECK(opened.replace_project(saved));
     const auto reopened = opened.project();
@@ -824,6 +830,84 @@ void invented_keys_carry_constraints() {
     CHECK(found->cardinality_confirmed);
 }
 
+// A relation has an identity of its own, derived from where it came from.
+//
+// ADR-008 forbids a level reusing the identity of the level above it, and
+// ADR-001 forbids identity that moves. These are the two properties that must
+// hold together, and the second is what everything kept about a relation --
+// its place, its width, its typed name, the columns added to it -- depends on.
+void relations_have_their_own_identity() {
+    TestIds ids;
+    Editor editor(ids);
+    const auto student = entity(editor, "Student");
+    const auto course = entity(editor, "Course");
+    const auto made = editor.relate(student, course, {}, "takes");
+    CHECK(made);
+    const auto takes = std::get<RelationshipId>(*made.created);
+
+    // Its own value, of its own type, and never the conceptual one.
+    const auto relation = relation_from(ElementRef{student});
+    CHECK(relation.value != student.value);
+    CHECK(relation.value.valid());
+    // The same every time it is asked, which is what lets a file keep things
+    // against it.
+    CHECK(relation_from(ElementRef{student}) == relation);
+    // And different for different elements, and for different kinds.
+    CHECK(relation_from(ElementRef{course}) != relation);
+    CHECK(relation_from(ElementRef{takes}) != relation);
+
+    // It does not move when a conversion decision is answered differently. An
+    // identity that did would orphan the layout the moment somebody chose a
+    // different strategy, which is why the rule is provenance and not identity.
+    CHECK(editor.set_ratio(takes, Cardinality::Many, Cardinality::Many));
+    CHECK(relation_from(ElementRef{student}) == relation);
+    CHECK(editor.set_table_naming(TableNaming::AsDrawn));
+    CHECK(relation_from(ElementRef{student}) == relation);
+
+    // The preview hands out the identity and says where the relation came
+    // from, including which rule made it.
+    const auto preview = schema_preview(editor.project());
+    bool found_entity = false;
+    bool found_bridge = false;
+    for (const auto& table : preview.tables) {
+        CHECK(table.id.value.valid());
+        CHECK(table.provenance.has_value());
+        if (table.provenance->source == ElementRef{student}) {
+            found_entity = true;
+            CHECK(table.id == relation);
+            CHECK(table.provenance->rule == ConversionRule::EntityToRelation);
+        }
+        if (table.provenance->source == ElementRef{takes}) {
+            found_bridge = true;
+            CHECK(table.provenance->rule == ConversionRule::ManyToManyToBridge);
+        }
+    }
+    CHECK(found_entity);
+    CHECK(found_bridge);
+
+    // Two relations never share an identity.
+    std::set<RelationId> seen;
+    for (const auto& table : preview.tables) CHECK(seen.insert(table.id).second);
+
+    // A foreign key has one of its own for the same reason.
+    std::set<ForeignKeyId> keys;
+    for (const auto& table : preview.tables)
+        for (const auto& column : table.columns)
+            if (column.link) {
+                CHECK(column.key_id.has_value());
+                CHECK(*column.key_id == foreign_key_from(*column.link));
+                CHECK(keys.insert(*column.key_id).second);
+            }
+    CHECK(!keys.empty());
+
+    // What is kept against a relation is still found after the project has
+    // been through the model, which is the whole point of the identity.
+    CHECK(editor.set_table_name(ElementRef{student}, "Pupils"));
+    CHECK(editor.project().decisions.table_name.at(relation) == "Pupils");
+    CHECK(editor.erase({ElementRef{student}}));
+    CHECK(!editor.project().decisions.table_name.contains(relation));
+}
+
 void schema_names_reach_the_diagram() {
     TestIds ids;
     Editor editor(ids);
@@ -881,10 +965,10 @@ void schema_names_reach_the_diagram() {
     CHECK(editor.erase({ElementRef{student}}, {}, {}, {}));
     CHECK(editor.project().schema.key_names.empty());
     auto malformed = editor.project();
-    malformed.schema.key_names[ElementRef{EntityId{ids.next()}}] = "Orphan";
+    malformed.schema.key_names[relation_from(ElementRef{EntityId{ids.next()}})] = "Orphan";
     CHECK(has_issue(malformed, "schema.key_name.missing"));
     malformed = editor.project();
-    malformed.schema.key_names[ElementRef{course}] = std::string(max_name_bytes + 1, 'x');
+    malformed.schema.key_names[relation_from(ElementRef{course})] = std::string(max_name_bytes + 1, 'x');
     CHECK(has_issue(malformed, "schema.key_name.invalid"));
 }
 
@@ -1933,7 +2017,7 @@ void deletion_carries_away_answers_and_schema_edits() {
     CHECK(editor.project().decisions.table_name.empty());
     CHECK(editor.undo());
     CHECK(editor.project().entities.contains(student));
-    CHECK(editor.project().decisions.table_name.at(ElementRef{student}) == "Pupils");
+    CHECK(editor.project().decisions.table_name.at(relation_from(ElementRef{student})) == "Pupils");
 
     // Nor does the attribute an entity was told to identify itself by.
     const auto code = std::get<AttributeId>(
@@ -2001,10 +2085,10 @@ void the_schema_may_differ_from_the_diagram() {
     CHECK(editor.add_schema_column(ElementRef{student}, "Nickname"));
     CHECK(editor.project().attributes == before);
     CHECK(columns_of("Students") == std::vector<std::string>({"StudentID", "Name", "Nickname"}));
-    CHECK(editor.project().schema.added.at(ElementRef{student}).size() == 1);
+    CHECK(editor.project().schema.added.at(relation_from(ElementRef{student})).size() == 1);
 
     // It has an identity of its own, so it can be renamed and removed by it.
-    const auto added = editor.project().schema.added.at(ElementRef{student}).front().id;
+    const auto added = editor.project().schema.added.at(relation_from(ElementRef{student})).front().id;
     CHECK(editor.rename_schema_column(added, "AlsoKnownAs"));
     CHECK(columns_of("Students") == std::vector<std::string>({"StudentID", "Name", "AlsoKnownAs"}));
 
@@ -2265,33 +2349,33 @@ void schema_tables_are_pulled_by_any_of_their_edges() {
     // follows the automatic arrangement.
     CHECK(editor.resize_schema_tables({{ref, SchemaTableBox{300, 0, std::nullopt}}}));
     CHECK(editor.undo_label() == "Resize on the schema");
-    CHECK(editor.project().schema_layout.widths.at(ref) == 300);
+    CHECK(editor.project().schema_layout.widths.at(relation_from(ref)) == 300);
     CHECK(editor.project().schema_layout.heights.empty());
     CHECK(editor.project().schema_layout.tables.empty());
 
     // The bottom edge: a height beside the width, and still no place.
     CHECK(editor.resize_schema_tables({{ref, SchemaTableBox{300, 240, std::nullopt}}}));
-    CHECK(editor.project().schema_layout.heights.at(ref) == 240);
+    CHECK(editor.project().schema_layout.heights.at(relation_from(ref)) == 240);
     CHECK(editor.project().schema_layout.tables.empty());
 
     // The left edge, which moves the table as it sizes it. Both arrive in one
     // edit, so one undo takes the size and the place back together.
     CHECK(editor.resize_schema_tables({{ref, SchemaTableBox{380, 240, Point{60, 40}}}}));
-    CHECK(editor.project().schema_layout.widths.at(ref) == 380);
-    CHECK((editor.project().schema_layout.tables.at(ref) == Point{60, 40}));
+    CHECK(editor.project().schema_layout.widths.at(relation_from(ref)) == 380);
+    CHECK((editor.project().schema_layout.tables.at(relation_from(ref)) == Point{60, 40}));
     CHECK(editor.undo());
-    CHECK(editor.project().schema_layout.widths.at(ref) == 300);
+    CHECK(editor.project().schema_layout.widths.at(relation_from(ref)) == 300);
     CHECK(editor.project().schema_layout.tables.empty());
     CHECK(editor.redo());
-    CHECK((editor.project().schema_layout.tables.at(ref) == Point{60, 40}));
+    CHECK((editor.project().schema_layout.tables.at(relation_from(ref)) == Point{60, 40}));
 
     // Pulled past what a table may be, it stops at the end of the range.
     CHECK(editor.resize_schema_tables({{ref, SchemaTableBox{9000, 9000, std::nullopt}}}));
-    CHECK(editor.project().schema_layout.widths.at(ref) == max_table_width);
-    CHECK(editor.project().schema_layout.heights.at(ref) == max_table_height);
+    CHECK(editor.project().schema_layout.widths.at(relation_from(ref)) == max_table_width);
+    CHECK(editor.project().schema_layout.heights.at(relation_from(ref)) == max_table_height);
     CHECK(editor.resize_schema_tables({{ref, SchemaTableBox{1, 1, std::nullopt}}}));
-    CHECK(editor.project().schema_layout.widths.at(ref) == min_table_width);
-    CHECK(editor.project().schema_layout.heights.at(ref) == min_table_height);
+    CHECK(editor.project().schema_layout.widths.at(relation_from(ref)) == min_table_width);
+    CHECK(editor.project().schema_layout.heights.at(relation_from(ref)) == min_table_height);
 
     // Nothing said about a size is the same as never having been pulled that
     // way, so the entry goes rather than holding a figure that means nothing.
@@ -2318,6 +2402,7 @@ int main() {
         {"whole-object edits cost the budget", whole_object_edits_cost_the_budget},
         {"comment identities survive opening", comment_identities_survive_opening},
         {"schema names reach the diagram", schema_names_reach_the_diagram},
+        {"relations have their own identity", relations_have_their_own_identity},
         {"schema keys reach the diagram", schema_keys_reach_the_diagram},
         {"schema constraints reach the diagram", schema_constraints_reach_the_diagram},
         {"columns can count themselves up", columns_can_count_themselves_up},

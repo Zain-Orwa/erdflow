@@ -1,6 +1,13 @@
 # Implementation status
 
-**Updated:** 2026-09-20
+> **Settled work.** Do not change, replace or re-style anything in this
+> document to suit something new you have been asked to build. If what you are
+> building genuinely contradicts what is written here, stop and ask Zain, who
+> owns this project: say what you want to change, what the application will
+> look like afterwards, and whether it is a gain or a loss. He decides.
+> Full rule: [CLAUDE.md](../CLAUDE.md).
+
+**Updated:** 2026-09-23
 
 **Scope:** Part 1 — a single-page Conceptual ERD editor foundation.
 
@@ -314,6 +321,49 @@ not been built yet. Their presence in those documents is not a completion claim.
   relationship, or the reverse, is a warning, not a fault. The ISA triangle
   wears **d** or **o** for disjoint or overlapping, and a total specialization
   draws its link to the supertype as a double line. Project files are version 13.
+- **A default is a starting size, not a ruling.** A newly drawn entity is
+  148 by 86, and every other body is proportioned to sit beside it. The
+  figures are marked in the source as defaults that are not to be changed:
+  they decide what somebody meets when they draw an element and nothing more,
+  since every element is then pulled about by its corners and edges or given
+  a width and a height in the Properties panel, and a size given by hand is
+  kept for that element and stored with the document.
+- **An attribute is sized by hand, as an entity is.** Both hold a name, and
+  how wide and how tall each is are two separate questions — a long name
+  wants width where a second line wants height — so both answer to each of
+  their four edges as well as to their corners, the side that is pulled
+  moving and the side opposite it staying where it was. An attribute whose
+  name does not fit the default can now be given room rather than eliding.
+- **What is drawn on the diagram is scaled apart from what is sized by it.**
+  Two figures, each tunable without disturbing the other or the defaults
+  above. `lettering_scale` carries the type, because a shape only has to be
+  recognised where a name has to be read: text is the one part of a diagram
+  that must resolve into letters rather than into an outline, and it had been
+  set small enough that a reader zoomed in before the diagram read at all.
+  `connector_scale` carries the lines and everything on them — their weight,
+  the crow's feet, the grips that bend and route them, the padlock that pins
+  their ends, the mark that says a line carries a remark. A connector is what
+  a reader traces across a crowded diagram, and a control they cannot see is
+  a control they do not know they have.
+
+  The shapes turned out not to be what was hard to read; enlarging them was
+  the wrong answer twice before the lettering and the connectors were
+  separated out. This is the conceptual canvas only — the Relational Schema
+  sizes its own tables from what they hold and refers to neither figure.
+- **The diagram is lettered for legibility.** One `lettered()` helper gives
+  every name on the canvas its face and its size, so nothing on the diagram
+  can drift out of step with the rest of it. The face is asked for as a list
+  — Inter, Source Sans 3, IBM Plex Sans, Segoe UI, SF Pro Text, and the
+  platform's own interface face last — because no one face is on every
+  machine, and each is a humanist sans of much the same proportions, chosen
+  for a tall x-height and open apertures. An uppercase I, a lowercase l and a
+  figure 1 that cannot be taken for one another matter more on a diagram than
+  they do elsewhere, because a name read wrongly is a model read wrongly.
+  Weight and underlining are left to whoever asked, so a key attribute is
+  still underlined and an entity still bold. Two places are deliberately left
+  out: the overlay that already compensates for the zoom, and the notation
+  samples, which are drawn into a pixmap of their own rather than in diagram
+  units.
 - Associative entities: choose Associative as a relationship's kind in Properties and it
   takes the entity body size and palette, since it converts to a relation of its
   own, and is drawn as a filled diamond inside an unfilled rectangle, which is
@@ -603,7 +653,7 @@ geometry changes use **Apply position and size**.
 
 | Phase | Evidence and remaining work |
 | --- | --- |
-| 0 — Architecture | Completed review; ADR-001–013 accepted. ADR-014 records implementation choices. ADR-015 records export and interchange formats, whose picture half is now implemented and whose relational half is not; ADR-016 records project organisation and the start experience, which is not implemented; ADR-017 records review comments, which are implemented and are deliberately kept apart from an element's description and from the Note element; ADR-018 records that search narrows the diagram rather than walking hit to hit, which is implemented. |
+| 0 — Architecture | Completed review; ADR-001–013 accepted. ADR-014 records implementation choices. ADR-015 records export and interchange formats, whose picture half is now implemented and whose relational half is not; ADR-016 records project organisation and the start experience, of which the Home screen and its five ways to start are implemented and recent projects, templates, project folders and thumbnails are not (see *The Home screen and the Azure theme*); ADR-017 records review comments, which are implemented and are deliberately kept apart from an element's description and from the Note element; ADR-018 records that search narrows the diagram rather than walking hit to hit, which is implemented; ADR-021 records relational identity and provenance, which is implemented; ADR-022 records four visible workspaces, the theme token resolver, the menu bar and the start-route readiness gate, of which the token resolver, the Azure theme and the readiness gate are implemented, the menu bar order is implemented for the native menu bar, and the workspaces are not yet dressed in Azure. |
 | 1 — Build foundation | Exit criteria met: layered CMake targets, warning flags, Debug/Release, passing suites, macOS launch, and committed repository state. Windows/Linux instructions exist but those platforms are unverified. |
 | 2 — Shell | Functional desktop shell delivered. Future Schema/Table/SQL/Data navigation waits for usable destinations. |
 | 3 — Commands | Implemented Qt-free semantic operations, atomic deltas, dirty state, bounded undo/redo. |
@@ -617,7 +667,7 @@ geometry changes use **Apply position and size**.
 | 13 — One model | Complete. One conceptual model with no modes; logical types with a length, the identifier/required/unique rules and the schema comment, all always present and gathered in a collapsible "For the schema" section whose state is a user preference rather than project data. The earlier Basic/Convertible mode design is withdrawn and removed; files that recorded a mode still open. |
 | 14 — Readiness | Partial. A relationship side records whether it was answered, so a default can no longer be read as a choice; the full SQL type catalogue is offered with sizes and scales; and the conversion decisions persist against stable identities. Not implemented: `readiness` itself, and the structured policy of ADR-009 — Domain Invariant Violation, Blocking Error, Warning, Information, Unresolved Decision — that conversion will gate on. |
 | 15 — Project files | Single-page native format foundation delivered early to protect the current editor's work. No historical migration or recovery system. |
-| 16–17 — Pages/editor milestone | Not complete; multiple pages, the remaining conceptual semantics, and the start screen, templates and project folders of ADR-016 are required. |
+| 16–17 — Pages/editor milestone | Not complete; multiple pages, the remaining conceptual semantics, and the recent projects, templates, project folders and thumbnails of ADR-016 are required. The start screen itself is built. |
 | 18 onward | Import, provenance, physical design, SQL, data, and later production/ecosystem features remain planned. Schema generation has a preview ahead of them — see below. |
 | 24 — Schema workspace | Not started as a workspace. What exists is a **preview** of it: the conversion read as tables, drawn beside the diagram, with the questions it cannot settle asked on the tables they concern. It owns no relational objects, has no identities of its own, and is worked out afresh from the project every time. See the section below. |
 | 35 — Export | Partial, and pulled forward the way Phase 15 was, because ADR-015 splits export into halves with different prerequisites and neither the pictures nor the listings need anything later. Implemented: the pictures, their options, the project carried inside SVG and PNG, and all four documentation listings, offered together under Export. Not implemented: a multi-page PDF of a project, which waits for the multiple pages of Phase 16; the published JSON Schema for `.erdx`; the outline-text option for a pixel-exact handoff; and the whole schema half — `.sql`, Mermaid ER and DBML — which cannot precede the Phase 24 workspace it would read from. |
@@ -660,6 +710,25 @@ their own and a history of their own — is still a later and separate thing.
   moved around its table's outline or pulled off it and left hanging, which is
   reported and not refused. A line always keeps enough straight length at each
   end for its cardinality symbols.
+- **Several tables are gathered and coloured together.** A band drawn from
+  the empty canvas takes every table it touches — touches rather than
+  swallows, since a band drawn across a row of tables is meant to take them
+  and asking for every edge to be inside would make a wide table almost
+  impossible to catch. Holding Shift or Control and pressing a table adds it
+  or takes it out, so a group can be gathered one at a time; held, a press
+  never picks the table up, because gathering and moving are different acts.
+  Pressing inside a group that has already been gathered keeps the group,
+  which is what makes a selection usable. One gathered behaves as it always
+  did — ringed, with what it is joined to, and the rest faded; several means
+  exactly those, so nothing is drawn in with them.
+
+  They are coloured from the row's own menu, out of the same palette the
+  canvas offers, because a table here and the entity it came from are one
+  element wearing one colour: it is the same edit either way, and the colour
+  already travelled both ways. `swatches()` and `swatch_icon()` moved out of
+  the canvas's own file to be shared rather than copied, since two palettes
+  would drift apart. Applies to everything gathered, or to the table pressed
+  where nothing is.
 - **Looking at it**: pressing a table rings it and everything it is joined to
   and fades the rest; chips narrow by where a table came from; a search of its
   own picks out names; headers say what each table came from.
@@ -761,6 +830,31 @@ their own and a history of their own — is still a later and separate thing.
   wrong type is SQL that will not run. New `Attribute::auto_increment` and
   `SchemaColumn::auto_increment`, format version 25.
 
+- **The Relational Schema owns its identities** (ADR-021). A relation is no
+  longer keyed by the conceptual element it was derived from: it has a
+  `RelationId` of its own and records that element as its `origin`, with the
+  conversion rule that produced it. A foreign key has a `ForeignKeyId` for the
+  same reason. `TableId` is deliberately not used, being reserved for `Table`,
+  which stays a distinct internal concept and surfaces inside the Relational
+  Design workspace rather than a workspace of its own (ADR-022).
+
+  The identity is *derived* from the origin rather than drawn from the
+  generator, so the same project opened twice yields the same relations and
+  everything kept against them — place, width, height, typed name, added
+  columns, invented key names, counting keys, shaped lines — is still theirs.
+  It depends on the origin alone and never on the conversion rule, or
+  answering a conversion question differently would orphan all of it.
+
+  Validation asks the question forwards, since a derived identity cannot be
+  turned back into its origin: it works out what identities the project could
+  produce and checks the schema's state refers to one of them. Format version
+  26; a file written before it is migrated on load by the same derivation, so
+  the same old file always produces the same relations.
+
+  Behaviour is unchanged by design. Relations made by hand, schema-first
+  projects, SQL import and three-way reconciliation are the next steps and are
+  not built.
+
 **Not implemented.** `readiness()` itself and the gate it feeds (Phase 14);
 relational objects with identities of their own, and editing them as such
 (Phase 24); the generation baseline and three-way reconciliation (Phase 25);
@@ -812,6 +906,41 @@ they would read from.
   out, which nothing can point at; a key of that table, but not the one this
   points at; or off the table, joining nothing. Said once when the hand lets go,
   not while it is still moving.
+
+  The two ends are told apart, because they are wrong in different ways: a
+  line runs *from* the key that points *to* the key pointed at, so the near
+  end has to sit on a column that does the pointing and the far end on the
+  column pointed at. A primary key is a perfectly good column to land on and a
+  very bad one to start from, and earns a different answer at each end — the
+  near end is told it is "a key this table is identified by, not a key that
+  points anywhere", the far end that it is "a key of this table, but not the
+  one X points at". It was previously reported at the near end as an ordinary
+  column, which a primary key is not.
+- **A warning comes up where the hand was, not along the bottom of the
+  window.** A `Notice` laid over the whole window and put beside the point the
+  pointer let go of: a remark about a connection belongs where the connection
+  was attempted, because that is where the person is looking, and a line along
+  the bottom of the window is too far from it to be read at all. It stands
+  below and to the right of that point, clear of the pointer so that what it
+  is about is not covered by what is said about it, and turns to the other
+  side where there is no room, so it never leaves the window. It keeps that
+  place when the window changes shape under it. Drawn in the theme's own amber —
+  the colour every palette already has for a warning, and the one a note on
+  the canvas is drawn in, so the two read as the same kind of thing said in
+  two places. What went wrong is in bold and why is under it, because the two
+  are read at different speeds: the first says whether to stop, the second
+  says what to do.
+
+  It is never dismissed and never taken away on a clock. A warning that has to
+  be clicked away stops the work it is about; one that goes after so many
+  seconds is gone before a slow reader has finished and still there long after
+  a quick one has. So it waits for the hand: something went wrong under the
+  pointer, the pointer stops while it is read, and moving on again is what
+  says it has been. It rises into place as it arrives and sinks back as it
+  goes, the movement tied to the fade so the two can never come apart. The
+  pointer passes straight through it, so it can never block the next thing to
+  be pressed, and undo takes it away with the thing it was about. The status
+  bar still keeps the record after it has gone.
 - **Another column is added where it will be read.** The table under the
   pointer shows an empty slot beneath its last row, which lights when the
   pointer is on it; pressing it makes the row and opens its name for typing in
@@ -854,7 +983,9 @@ like any other, and it is now asked the same questions the diagram half is.
   unnoticed; four hundred typed table names were accounted 389 KiB and in fact
   retained 17.7 MiB.
 
-**Format.** Version 25 records whether a column counts itself up; version 24
+**Format.** Version 26 gives the Relational Schema identities of its own and
+keys its state by them; version 25 records whether a column counts itself up;
+version 24
 records what a key the conversion invented has been
 renamed to; version 21 records where the schema differs from the diagram;
 version 22 records how it has been arranged; version 23 records how tall a
@@ -865,6 +996,87 @@ The Part 1 checklist is a coverage inventory, not a replacement for semantic
 prerequisites. Persistence was deliberately pulled into this usable slice so
 newly drawn diagrams can survive application shutdown. This does not advance
 conversion, SQL, AI, or data features ahead of the roadmap.
+
+## The Home screen and the Azure theme
+
+Built under ADR-022, in the stages of the Azure programme whose list is kept
+outside the repository at `erdflow-notes/UI-AZURE-TASKS.md`. What is built:
+
+- **ERDFlow Azure** is a twentieth theme, `erdflow.azure`, and the theme of a
+  fresh profile. A profile that has already chosen a theme keeps it, and the
+  nineteen themes that were there before are unchanged and still offered.
+  Azure is fully specified as a set of tokens (`Tokens` in `theme.hpp`): colours,
+  radii, shadows and text styles. The other nineteen derive theirs from their
+  own palette through a resolver that runs once when a theme is put on and is
+  cached, never while painting. Azure's primary is `#1E88E5`. A selected row,
+  where white lettering sits on filled blue, uses `#1976D2` instead: an
+  accessibility override derived from Azure (ADR-022 §9.3), because white on
+  `#1E88E5` is 3.68:1 and every theme is held to 4.5:1 for ordinary text.
+- **ERDFlow opens on the Home screen** (`HomePage`), with the work behind it.
+  **Home** in the menu bar goes back to it. Panels that were open are put away
+  while it is up and come back with the work; a panel that was closed stays
+  closed. A file named on the command line, or `--example`, goes straight to
+  the work.
+- The screen has **three columns**: a sidebar of nine rows, a centre that
+  scrolls rather than squeezes, and a *Learn more* panel on the right. The
+  learning panel goes when the window is narrower than 1180 pixels and the
+  sidebar when it is narrower than 880, rather than either being squashed.
+- The centre says **Welcome to ERDFlow** and *Design. Model. Convert.
+  Generate.* beside a **drawn illustration** (`WelcomeFlowIllustration`): a
+  database on a platform, with curved lines out to three cards: Conceptual,
+  Relational and SQL. It is painted, not loaded, in the theme's own tokens,
+  at any size. It is a component, not a picture of this screen: the cards are
+  data (`HeroOrbitItem`) and any caller can give it other words.
+- **The illustration moves, gently, and can always be made still.** Each card
+  circles its resting place once every twelve seconds, never more than four
+  pixels out; the lines follow their cards, pulse faintly, and the database
+  breathes. A card the pointer rests on holds still while the others carry on.
+  The clock runs only while the Home screen is showing. Setting
+  `ERDFLOW_REDUCED_MOTION=1` starts it still, with every card at rest rather
+  than frozen partway. Nothing is conveyed by the motion alone.
+- **Five ways to start**, as cards in a fixed order with fixed wording:
+  *Conceptual Model First*, *Relational Design First*, *SQL First*, *From
+  Template or Example* and *Import Existing*. Each is a real control: it takes
+  keyboard focus and is read out by name and description. Pressing a card
+  **chooses** it and nothing more; **Create Project** is what starts. *Relational
+  Design First* and *SQL First* are shown in their places, marked *Coming soon*
+  and not enabled, because what is behind them is not built: Relational Design
+  First waits for ADR-021 Step B, and SQL First for SQL to be parsed into
+  Relational Design and round-tripped (ADR-022 §9.2).
+- **Project details** beside the cards: a name, a location with **Browse…**, an
+  optional description, and *Create project folder*, ticked by default.
+  **Create Project** checks the name and location when pressed and says which
+  is missing, rather than being greyed out.
+- What Create does, by route: **Conceptual Model First** opens a new project
+  named from the form; **From Template or Example** opens the bundled University
+  example; **Import Existing** opens the Open dialog. **Cancel** leaves the Home
+  screen for the work.
+
+Not built yet, though some of it is on screen:
+
+- **Create ignores the location, the description and *Create project
+  folder*.** The project is made in memory, unsaved, carrying only its name.
+- Of the sidebar's nine rows, only **New Project**, **Open Project** and
+  **Examples** do anything. **Recent**, **Templates**, **Import**, **Settings**
+  and **Help** are there and do nothing. None of the rows has its icon yet.
+- The learning panel's *Open an example project* and *View tutorials* are
+  lettering in the link colour, not links: nothing happens when they are
+  pressed.
+- There is no top bar of its own (the specification's `AppTopBar`). Its window
+  controls would need a frameless window, and the native frame is kept by
+  decision (ADR-022 §9.7). Safe parts of it may still be recreated.
+- The platform's own reduced-motion setting is not read. Qt has no
+  cross-platform way to ask, so `ERDFLOW_REDUCED_MOTION` is the only way in
+  today, behind one function where a native reading would plug in (ADR-022
+  §9.9).
+- There is no visual-regression testing yet. Its reference viewport is fixed
+  at 1440 × 1080 (4:3), which is a size to compare at, not a window size
+  (ADR-022 §9.6).
+- The workspaces themselves are not yet dressed in Azure. The interface still
+  says "Schema preview" and "Relational Schema" where the product now says
+  Relational Design.
+- Recent projects, templates beyond the one example, project folders and
+  thumbnails of ADR-016 are not built.
 
 ## System qualities in this implementation
 

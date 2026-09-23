@@ -1,7 +1,17 @@
+// ERDFlow — settled work. Do not change, replace or re-style anything here to
+// suit something new you have been asked to build. If what you are building
+// genuinely contradicts what is here, stop and ask Zain, who owns this project:
+// say what you want to change, what the application will LOOK like afterwards,
+// and whether it is a gain or a loss. He decides. Fixing a real defect is not
+// covered by this — fix it and say what was wrong. Full rule: CLAUDE.md.
 #include "app/desktop/icons.hpp"
 #include "app/desktop/symbols.hpp"
 #include "app/desktop/export_dialog.hpp"
+#include "app/desktop/home_page.hpp"
+#include "app/desktop/start_route_card.hpp"
+#include "app/desktop/welcome_flow_illustration.hpp"
 #include "app/desktop/main_window.hpp"
+#include "app/desktop/notice.hpp"
 #include "infrastructure/project_store.hpp"
 
 #include <QAction>
@@ -17,6 +27,7 @@
 #include <QGraphicsScene>
 #include <QDoubleSpinBox>
 #include <QClipboard>
+#include <QCursor>
 #include <QFile>
 #include <QFileInfo>
 #include <QMimeData>
@@ -118,6 +129,261 @@ int main(int argc, char** argv) {
         window.activateWindow();
         settle();
         require(window.editor().project().entities.empty(), "New window is an empty project");
+
+        // The application opens on the home screen, with the work's own
+        // furniture put away behind it.
+        {
+            require(window.showing_home(), "ERDFlow opens on the home screen");
+            auto* home = static_cast<desktop::HomePage*>(window.findChild<QWidget*>("homePage"));
+            require(home != nullptr, "Which is a page of its own");
+            require(home->isVisible(), "And is the page in front");
+            // The nine places it can send somebody, in the order the
+            // specification fixes.
+            const QStringList wanted{"Home", "New Project", "Open Project", "Recent",
+                                     "Examples", "Templates", "Import", "Settings", "Help"};
+            require(home->sidebar_labels() == wanted,
+                    "The sidebar offers exactly the nine named places, in order");
+            require(home->chosen_row() == 0, "And opens on Home");
+            require(window.findChild<QWidget*>("homeLearningPanel") != nullptr,
+                    "The learning panel is present");
+            require(window.findChild<QWidget*>("homeCentre") != nullptr,
+                    "And the centre it sits beside");
+            auto* tools = window.findChild<QToolBar*>("modelTools");
+            require(tools != nullptr && !tools->isVisible(),
+                    "The model tools belong to the work, so they wait behind it");
+            // A panel somebody had closed must not be reopened merely because
+            // they passed through the home screen.
+            auto* checks = child<QDockWidget>(window, "validationDock");
+            require(!checks->isVisible(), "The findings were closed and stay closed");
+            window.show_home(false);
+            settle();
+            require(!window.showing_home(), "Leaving it puts the work in front");
+            require(!checks->isVisible(), "And still does not reopen what was closed");
+            require(tools->isVisible(), "The model tools come back with the work");
+            window.show_home(true);
+            settle();
+            require(window.showing_home(), "And it can be returned to");
+            window.show_home(true);
+            settle();
+
+            // The five ways to start, in the order the specification fixes,
+            // with the copy it fixes.
+            const auto cards = home->cards();
+            require(cards.size() == 5, "Five ways to start, no more and no fewer");
+            const QStringList order{"startRouteConceptual", "startRouteRelational",
+                                    "startRouteSql", "startRouteTemplate", "startRouteImport"};
+            for (int i = 0; i < order.size(); ++i)
+                require(cards[static_cast<std::size_t>(i)]->objectName() == order[i],
+                        "The cards are in the order the specification fixes");
+            require(cards[0]->accessibleName() == "Conceptual Model First",
+                    "And carry their exact titles");
+            require(cards[4]->accessibleDescription()
+                        == "Import an existing project, model, SQL file or database source.",
+                    "And their exact bodies");
+
+            // A card is a control, not a painted rectangle: it can be reached
+            // by keyboard and read out by the platform.
+            for (auto* card : cards)
+                require(card->focusPolicy() == Qt::StrongFocus, "Every card takes focus");
+
+            // Relational Design First is shown and deliberately not enabled,
+            // because the route behind it is not built. It keeps its place in
+            // the row rather than being left out.
+            require(!cards[1]->isEnabled(), "Relational Design First is not yet enabled");
+            require(cards[1]->isVisible(), "But it is shown, in its own place");
+            require(!cards[1]->toolTip().isEmpty(), "And says why it cannot be taken");
+            require(cards[0]->isEnabled() && cards[3]->isEnabled() && cards[4]->isEnabled(),
+                    "The routes that can be taken are enabled");
+
+            // Choosing one moves the choice, and only one is ever chosen.
+            require(cards[0]->isChecked(), "Conceptual is chosen to begin with");
+            desktop::StartRoute heard = desktop::StartRoute::Conceptual;
+            bool told = false;
+            // Borrowed, and given back: the window's own routing is what takes
+            // somebody to a workspace, and a later case depends on it.
+            home->route_selected = [&](desktop::StartRoute route) { heard = route; told = true; };
+            cards[4]->click();
+            settle();
+            require(told && heard == desktop::StartRoute::Import, "Choosing a card reports its route");
+            require(window.showing_home(),
+                    "But choosing is not starting: the home screen is still there");
+            require(home->chosen_route() == desktop::StartRoute::Import, "And the page remembers it");
+            require(cards[4]->isChecked() && !cards[0]->isChecked(),
+                    "Exactly one card is chosen at a time");
+            cards[0]->click();
+            settle();
+            require(home->chosen_route() == desktop::StartRoute::Conceptual, "And the choice moves back");
+
+            // The illustration: drawn, not loaded, and told what to say rather
+            // than built around one caller.
+            {
+                auto* flow = home->hero();
+                require(flow != nullptr, "The home screen carries the illustration");
+                require(flow->items().size() == 3, "Which shows the three stages of the work");
+                require(flow->items()[0].title == "Conceptual"
+                            && flow->items()[1].title == "Relational"
+                            && flow->items()[2].title == "SQL",
+                        "Named as the product names them");
+                // The same drawing says something else when asked to. This is
+                // what makes it a component rather than a picture of this one
+                // screen.
+                flow->show_items(desktop::WelcomeFlowIllustration::marketing_cards(
+                    desktop::tokens(desktop::ThemeId::Azure)));
+                require(flow->items()[0].title == "Design"
+                            && flow->items()[2].title == "Generate",
+                        "It can be given other words entirely");
+                // And anything a caller invents.
+                std::vector<desktop::HeroOrbitItem> mine;
+                desktop::HeroOrbitItem one;
+                one.id = "mine";
+                one.title = "Anything";
+                one.subtitle = "at all";
+                one.icon = desktop::HeroIcon::Relational;
+                mine.push_back(one);
+                flow->show_items(mine);
+                require(flow->items().size() == 1 && flow->items()[0].subtitle == "at all",
+                        "Including a caller's own, with a subtitle");
+                flow->show_items({});
+                require(flow->items().size() == 3 && flow->items()[0].title == "Conceptual",
+                        "And asking for none puts the product's own back");
+                // Painted rather than fetched: it renders into whatever size
+                // it is given, which a bitmap of one size could not.
+                QImage small(160, 90, QImage::Format_ARGB32);
+                small.fill(Qt::transparent);
+                flow->resize(160, 90);
+                flow->render(&small);
+                QImage large(520, 280, QImage::Format_ARGB32);
+                large.fill(Qt::transparent);
+                flow->resize(520, 280);
+                flow->render(&large);
+                const auto inked = [](const QImage& of) {
+                    int count = 0;
+                    for (int y = 0; y < of.height(); ++y)
+                        for (int x = 0; x < of.width(); ++x)
+                            if (qAlpha(of.pixel(x, y)) > 8) ++count;
+                    return count;
+                };
+                require(inked(small) > 200 && inked(large) > inked(small) * 3,
+                        "It is drawn at whatever size it is given, not scaled from one");
+
+                // Motion: a twelve-second drift, a card the pointer rests on
+                // holding its place while the rest carry on, and a reduced-
+                // motion state that is truly still rather than merely paused.
+                flow->resize(520, 280);
+                require(flow->moving(), "The illustration drifts by default");
+                const auto turning = flow->turn_of(1);
+                settle_for(140);
+                require(flow->turn_of(1) != turning,
+                        "Its cards keep turning while nothing is asked of it");
+
+                const QPointF over_first(520 * 0.19, 280 * 0.34);
+                QMouseEvent hover(QEvent::MouseMove, over_first, over_first, Qt::NoButton,
+                                  Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(flow, &hover);
+                require(flow->hovered_card() == 0,
+                        "The pointer is found to be over the card that sits there");
+                const auto held = flow->turn_of(0);
+                const auto elsewhere = flow->turn_of(2);
+                settle_for(140);
+                require(flow->turn_of(0) == held,
+                        "And that card's place in the loop does not move while it is rested on");
+                require(flow->turn_of(2) != elsewhere,
+                        "While a card the pointer is not over keeps going");
+
+                QEvent gone(QEvent::Leave);
+                QApplication::sendEvent(flow, &gone);
+                require(flow->hovered_card() == -1, "Leaving lets every card go again");
+
+                flow->set_moving(false);
+                require(!flow->moving(), "Motion can always be turned off");
+                QImage still_a(200, 108, QImage::Format_ARGB32);
+                still_a.fill(Qt::transparent);
+                flow->resize(200, 108);
+                flow->render(&still_a);
+                settle_for(120);
+                QImage still_b(200, 108, QImage::Format_ARGB32);
+                still_b.fill(Qt::transparent);
+                flow->render(&still_b);
+                require(still_a == still_b,
+                        "With motion off, nothing changes however long is waited");
+                flow->set_moving(true);
+                require(flow->moving(), "And it can be turned back on");
+
+                // What a platform asks for is read once, at the start, and
+                // an explicit call always outranks it afterwards.
+                qputenv("ERDFLOW_REDUCED_MOTION", "1");
+                desktop::WelcomeFlowIllustration asked_for_stillness(nullptr);
+                require(!asked_for_stillness.moving(),
+                        "A platform that asks for stillness is given it from the start");
+                qunsetenv("ERDFLOW_REDUCED_MOTION");
+                desktop::WelcomeFlowIllustration asked_for_nothing(nullptr);
+                require(asked_for_nothing.moving(), "And without that ask, it drifts as usual");
+            }
+
+            // What the project is called and where it goes.
+            auto* form = home->details();
+            require(form != nullptr, "The home screen asks for the project's details");
+            auto* name = child<QLineEdit>(window, "projectName");
+            auto* where = child<QLineEdit>(window, "projectLocation");
+            auto* create_button = child<QPushButton>(window, "projectCreate");
+            require(child<QPlainTextEdit>(window, "projectDescription") != nullptr,
+                    "Including a description, which is optional");
+            require(child<QCheckBox>(window, "projectOwnFolder")->isChecked(),
+                    "And whether to make a folder for it, which it does by default");
+            require(!where->text().isEmpty(), "Somewhere real to begin");
+
+            // Create checks what is required rather than being greyed out: a
+            // dead button says nothing about which field is empty.
+            name->clear();
+            settle();
+            require(!form->complete(), "A project with no name is not ready to be made");
+            bool made = false;
+            auto form_creates = form->create;
+            form->create = [&] { made = true; };
+            create_button->click();
+            settle();
+            require(!made, "So pressing Create does not make one");
+            auto* trouble = child<QLabel>(window, "projectTrouble");
+            require(trouble->isVisible() && trouble->text().contains("name"),
+                    "And it says which field is missing");
+            name->setText("University Management");
+            settle();
+            require(form->complete(), "Naming it makes it ready");
+            require(!trouble->isVisible(), "And the complaint goes when it is put right");
+            create_button->click();
+            settle();
+            require(made, "Now Create makes it");
+            require(form->project_name() == "University Management", "Under the name given");
+
+            // Browse asks the platform, and the page never opens that chooser
+            // itself -- which is what lets this run with nobody here.
+            QString asked_from;
+            home->ask_where = [&](const QString& start) { asked_from = start; return QString("/tmp/erdflow-demo"); };
+            child<QPushButton>(window, "projectBrowse")->click();
+            settle();
+            require(!asked_from.isEmpty(), "Browse asks where to start from");
+            require(where->text() == "/tmp/erdflow-demo", "And takes the answer");
+
+            // The window, not the page, decides where a route goes. Checked by
+            // asking whether it has been wired rather than by following it:
+            // every route ends in something that stops and waits for
+            // somebody -- a discard prompt, a file chooser -- and a test has
+            // nobody to answer them.
+            form->create = form_creates;
+            require(home->route_chosen != nullptr,
+                    "The window says where each route goes");
+
+            // Cancel is the one way out of the form that asks nothing.
+            window.show_home(true);
+            settle();
+            require(window.showing_home(), "Back on the home screen");
+            child<QPushButton>(window, "projectCancel")->click();
+            settle();
+            require(!window.showing_home(), "Cancel leaves the home screen for the work");
+
+            window.show_home(false);
+            settle();
+        }
         window.load_example();
         settle();
         const auto original = window.editor().project();
@@ -1871,8 +2137,12 @@ int main(int argc, char** argv) {
             require(found.size() == 1, "A name finds the one thing carrying it");
             const auto middle = window.canvas()->mapToScene(window.canvas()->viewport()->rect().center());
             const auto where = window.editor().project().layout.at(found.front());
-            require(std::abs(middle.x() - (where.x + where.width / 2)) < 160
-                        && std::abs(middle.y() - (where.y + where.height / 2)) < 160,
+            // Within a body's width of the centre. Said that way rather than
+            // as a number, so it still means "near the middle" whatever size
+            // the bodies are drawn at.
+            const auto near_enough = desktop::entity_body.width;
+            require(std::abs(middle.x() - (where.x + where.width / 2)) < near_enough
+                        && std::abs(middle.y() - (where.y + where.height / 2)) < near_enough,
                     "And the diagram brings it to the middle rather than leaving it to be hunted for");
 
             // Nothing about the document moved.
@@ -2230,9 +2500,9 @@ int main(int argc, char** argv) {
                 if (!shapes.empty()) {
                     QString heard;
                     auto reported = schema->warned;
-                    schema->warned = [&](const QString& words) {
+                    schema->warned = [&](const QString& words, QPoint at) {
                         heard = words;
-                        if (reported) reported(words);
+                        if (reported) reported(words, at);
                     };
                     const auto tables = schema->table_boxes();
                     const auto& where = tables.front();
@@ -2262,6 +2532,98 @@ int main(int argc, char** argv) {
                             || heard.contains("points at"),
                             "And why where it was left cannot serve");
                     require(schema->loose_ends() > 0, "And it is left exactly where it was put");
+                    // And it is said where the hand is looking, not only along
+                    // the bottom of the window.
+                    {
+                        auto* notice = static_cast<desktop::Notice*>(
+                            window.findChild<QWidget*>("notice"));
+                        require(notice != nullptr, "The window has a notice to say it in");
+                        require(notice->isVisible(), "A warning comes up over the work");
+                        require(notice->saying().contains("belongs on"),
+                                "Saying the same thing the status bar was given");
+                        // And it stands where the hand let go, not at the
+                        // bottom of the window: a warning about a connection
+                        // belongs where the connection was attempted, which
+                        // is where the person is looking.
+                        const auto let_go = schema->mapTo(&window, adrift.toPoint());
+                        require(notice->geometry().adjusted(-40, -40, 40, 40).contains(let_go),
+                                "And it comes up beside the point the hand let go of");
+                        require(!notice->geometry().contains(let_go),
+                                "Standing clear of it, so what it is about is not covered");
+                        // It is not on a clock. Something has gone wrong under
+                        // the pointer, the pointer stops while it is read, and
+                        // moving on again is what says it has been.
+                        settle_for(900);
+                        require(notice->isVisible(),
+                                "It waits for the hand rather than going on a clock");
+                        const auto hand = QCursor::pos();
+                        QCursor::setPos(hand + QPoint(90, 90));
+                        settle_for(120);
+                        require(notice->isVisible(),
+                                "And it fades rather than vanishing: still there part way through");
+                        settle_for(700);
+                        require(!notice->isVisible(), "Gone once the fade is done");
+                        QCursor::setPos(hand);
+                        settle();
+                    }
+                    // The two ends are wrong in different ways, and are told
+                    // apart. Dropping an end onto a primary key used to be
+                    // reported as landing on "an ordinary column", which a
+                    // primary key plainly is not.
+                    //
+                    // Which corner belongs to which end is not knowable from
+                    // outside, so every end is tried against the key rows of
+                    // its own table until one of them complains.
+                    {
+                        // The capture was handed back after the drag above, so
+                        // it is put on again for these.
+                        schema->warned = [&](const QString& words, QPoint at) {
+                            heard = words;
+                            if (reported) reported(words, at);
+                        };
+                        bool checked = false;
+                        const auto send = [&](QEvent::Type kind, QPointF at, Qt::MouseButton button,
+                                              Qt::MouseButtons held) {
+                            QMouseEvent event(kind, at, schema->mapToGlobal(at.toPoint()),
+                                              button, held, Qt::NoModifier);
+                            QApplication::sendEvent(schema, &event);
+                        };
+                        for (const auto& shape : schema->line_shapes()) {
+                            if (checked) break;
+                            for (const auto& corner : {shape.front(), shape.back()}) {
+                                if (checked) break;
+                                const auto rows = schema->row_boxes();
+                                for (std::size_t t = 0; t < rows.size() && !checked; ++t) {
+                                    const auto& columns = schema->preview().tables[t].columns;
+                                    for (std::size_t row = 0; row < rows[t].size() && row < columns.size(); ++row) {
+                                        if (!columns[row].primary_key) continue;
+                                        const auto onto = QPointF(corner.x(), rows[t][row].center().y());
+                                        if (std::abs(onto.y() - corner.y()) < 2) continue;
+                                        heard.clear();
+                                        send(QEvent::MouseButtonPress, corner, Qt::LeftButton, Qt::LeftButton);
+                                        send(QEvent::MouseMove, onto, Qt::NoButton, Qt::LeftButton);
+                                        send(QEvent::MouseButtonRelease, onto, Qt::LeftButton, Qt::NoButton);
+                                        settle();
+                                        const bool landed_on_key = heard.contains("belongs on")
+                                            && (heard.contains("identified by") || heard.contains("not the one"));
+                                        if (landed_on_key) {
+                                            require(!heard.contains("ordinary column"),
+                                                    "A primary key is never called an ordinary column");
+                                            checked = true;
+                                        }
+                                        if (!heard.isEmpty()) {
+                                            child<QAction>(window, "undoCommand")->trigger();
+                                            settle();
+                                        }
+                                        if (checked) break;
+                                    }
+                                }
+                            }
+                        }
+                        require(checked,
+                                "An end dropped on a primary key is told it is a key, and which one");
+                        schema->warned = reported;
+                    }
                     // Put back, so what follows finds the schema as it was: the
                     // end was moved by an edit like any other, so one undo
                     // takes it back.
@@ -2897,14 +3259,14 @@ int main(int argc, char** argv) {
                     if (invented) break;
                 }
                 require(invented.has_value(), "The example has a key the conversion invented");
-                require(!window.editor().project().schema.counting_keys.contains(*whose),
+                require(!window.editor().project().schema.counting_keys.contains(relation_from(*whose)),
                         "Which does not count itself up to begin with");
                 choose(*invented, "schemaRuleIdentity");
-                require(window.editor().project().schema.counting_keys.contains(*whose),
+                require(window.editor().project().schema.counting_keys.contains(relation_from(*whose)),
                         "Choosing IDENTITY makes it count itself up");
                 child<QAction>(window, "undoCommand")->trigger();
                 settle();
-                require(!window.editor().project().schema.counting_keys.contains(*whose),
+                require(!window.editor().project().schema.counting_keys.contains(relation_from(*whose)),
                         "And that undoes like anything else");
             }
 
@@ -2975,6 +3337,83 @@ int main(int argc, char** argv) {
                     child<QAction>(window, "undoCommand")->trigger();
                     settle();
                 }
+            }
+
+            // Several tables are gathered by drawing a band round them, and
+            // coloured together. The colour goes on the element itself, so a
+            // table coloured here and the entity it came from are one thing
+            // wearing one colour.
+            {
+                const auto boxes = schema->table_boxes();
+                require(boxes.size() >= 2, "The example has tables to gather");
+                const auto drag = [&](QEvent::Type kind, QPointF at, Qt::MouseButton button,
+                                      Qt::MouseButtons held) {
+                    QMouseEvent event(kind, at, schema->mapToGlobal(at.toPoint()), button, held,
+                                      Qt::NoModifier);
+                    QApplication::sendEvent(schema, &event);
+                };
+                const QPointF from(boxes[0].left() - 20, boxes[0].top() - 14);
+                const QPointF to(boxes[1].right() + 10, boxes[1].bottom() + 6);
+                drag(QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+                drag(QEvent::MouseMove, QPointF((from.x() + to.x()) / 2, (from.y() + to.y()) / 2),
+                     Qt::NoButton, Qt::LeftButton);
+                settle();
+                drag(QEvent::MouseMove, to, Qt::NoButton, Qt::LeftButton);
+                drag(QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+                settle();
+                require(schema->selection().size() >= 2,
+                        "A band drawn across tables gathers every one it touches");
+                require(!schema->selected().has_value(),
+                        "Several gathered is a different question from one asked about");
+                const auto gathered = schema->selection();
+
+                // Coloured as one edit, and the colour is on the elements the
+                // diagram draws rather than on anything the schema keeps.
+                require(editor.recolour(gathered, domain::Colour{0x9A, 0xDC, 0xFF}).ok,
+                        "The gathered tables are coloured together");
+                schema->refresh();
+                settle();
+                for (const auto& ref : gathered) {
+                    const auto worn = window.editor().project().colours.find(ref);
+                    require(worn != window.editor().project().colours.end(),
+                            "Each of them now wears a colour");
+                    require(worn->second.blue == 0xFF, "And it is the one that was chosen");
+                }
+                child<QAction>(window, "undoCommand")->trigger();
+                settle();
+                for (const auto& ref : gathered)
+                    require(!window.editor().project().colours.contains(ref),
+                            "And one undo takes the colour off all of them");
+
+                // Pressing the bare canvas puts the whole schema back.
+                const QPointF nowhere(boxes[0].left(), boxes.back().bottom() + 400);
+                drag(QEvent::MouseButtonPress, nowhere, Qt::LeftButton, Qt::LeftButton);
+                drag(QEvent::MouseButtonRelease, nowhere, Qt::LeftButton, Qt::NoButton);
+                settle();
+                require(schema->selection().empty(), "Pressing the bare canvas gathers nothing");
+            }
+
+            // An attribute is pulled about by its own edges and corners, as an
+            // entity is. A default is a starting size, not a ruling.
+            {
+                const auto named = std::find_if(
+                    window.editor().project().attributes.begin(),
+                    window.editor().project().attributes.end(),
+                    [](const auto& entry) { return entry.second.name == "Credit Hours"; });
+                require(named != window.editor().project().attributes.end(),
+                        "The example has an attribute to pull about");
+                const domain::ElementRef ref{named->first};
+                const auto before = window.editor().project().layout.at(ref);
+                auto wider = before;
+                wider.width = before.width + 90;
+                require(editor.move({{ref, wider}}).ok, "An attribute takes a size given to it");
+                settle();
+                require(window.editor().project().layout.at(ref).width > before.width + 80,
+                        "And keeps it");
+                child<QAction>(window, "undoCommand")->trigger();
+                settle();
+                require(std::abs(window.editor().project().layout.at(ref).width - before.width) < 0.01,
+                        "And it undoes like any other edit");
             }
 
             // A search of the schema, which is not the diagram's search: it

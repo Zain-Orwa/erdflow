@@ -1,3 +1,9 @@
+// ERDFlow — settled work. Do not change, replace or re-style anything here to
+// suit something new you have been asked to build. If what you are building
+// genuinely contradicts what is here, stop and ask Zain, who owns this project:
+// say what you want to change, what the application will LOOK like afterwards,
+// and whether it is a gain or a loss. He decides. Fixing a real defect is not
+// covered by this — fix it and say what was wrong. Full rule: CLAUDE.md.
 #include "application/editor.hpp"
 
 #include <algorithm>
@@ -824,7 +830,8 @@ EditResult Editor::set_table_name(ElementRef ref, std::string chosen) {
     return impl_->edit("Rename the table", [&](Delta& delta) {
         if (!exists(project(), ref)) return failure("The element no longer exists.");
         auto value = decided_with(project().decisions, [&](ConversionDecisions& d) {
-            if (chosen.empty()) d.table_name.erase(ref); else d.table_name[ref] = chosen;
+                const auto relation = relation_from(ref);
+            if (chosen.empty()) d.table_name.erase(relation); else d.table_name[relation] = chosen;
         });
         if (value == project().decisions) return EditResult{};
         delta.decisions = std::move(value);
@@ -862,7 +869,7 @@ EditResult Editor::add_schema_column(ElementRef table, std::string name) {
         column.id = SchemaColumnId{impl_->next_id()};
         column.name = std::move(name);
         auto value = schema_with(project().schema, [&](SchemaOverrides& s) {
-            s.added[table].push_back(std::move(column));
+            s.added[relation_from(table)].push_back(std::move(column));
         });
         delta.schema = std::move(value);
         return EditResult{};
@@ -883,9 +890,9 @@ EditResult Editor::rename_table(ElementRef ref, std::string name) {
         auto result = edit_element(project(), delta, ref, [&](auto& value) { value.name = std::move(name); });
         if (!result) return result;
         hold_anchors(project(), delta, ref, TextField::Name, characters);
-        if (project().decisions.table_name.contains(ref)) {
+        if (project().decisions.table_name.contains(relation_from(ref))) {
             auto decided = project().decisions;
-            decided.table_name.erase(ref);
+            decided.table_name.erase(relation_from(ref));
             delta.decisions = std::move(decided);
         }
         return result;
@@ -900,7 +907,8 @@ EditResult Editor::rename_schema_key(ElementRef table, std::string chosen) {
     return impl_->edit("Rename the key", [&](Delta& delta) {
         if (!exists(project(), table)) return failure("The element no longer exists.");
         auto value = schema_with(project().schema, [&](SchemaOverrides& s) {
-            if (chosen.empty()) s.key_names.erase(table); else s.key_names[table] = chosen;
+                const auto relation = relation_from(table);
+            if (chosen.empty()) s.key_names.erase(relation); else s.key_names[relation] = chosen;
         });
         if (value == project().schema) return EditResult{};
         delta.schema = std::move(value);
@@ -988,8 +996,8 @@ EditResult Editor::move_schema_tables(const std::map<ElementRef, Point>& places,
                                       const std::vector<LinkSource>& give_way) {
     return impl_->edit("Move on the schema", [&](Delta& delta) {
         auto value = arranged_with(project().schema_layout, [&](SchemaLayout& layout) {
-            for (const auto& [table, at] : places) layout.tables[table] = at;
-            for (const auto& link : give_way) layout.lines.erase(link);
+            for (const auto& [table, at] : places) layout.tables[relation_from(table)] = at;
+            for (const auto& link : give_way) layout.lines.erase(foreign_key_from(link));
         });
         if (value == project().schema_layout) return EditResult{};
         delta.schema_layout = std::move(value);
@@ -1004,16 +1012,17 @@ EditResult Editor::resize_schema_tables(const std::map<ElementRef, SchemaTableBo
                 // Back at the size it would have had anyway is the same as
                 // never having been pulled, so it holds no entry rather than
                 // one that matches.
-                if (box.width <= 0) layout.widths.erase(table);
-                else layout.widths[table] = std::clamp(box.width, min_table_width, max_table_width);
-                if (box.height <= 0) layout.heights.erase(table);
-                else layout.heights[table] = std::clamp(box.height, min_table_height, max_table_height);
+                const auto relation = relation_from(table);
+                if (box.width <= 0) layout.widths.erase(relation);
+                else layout.widths[relation] = std::clamp(box.width, min_table_width, max_table_width);
+                if (box.height <= 0) layout.heights.erase(relation);
+                else layout.heights[relation] = std::clamp(box.height, min_table_height, max_table_height);
                 // A left or top edge takes the table with it, so where it now
                 // stands is written in this same edit. A right or bottom edge
                 // carries no place and leaves the table's own entry alone,
                 // which is what keeps a table that has only been pulled wider
                 // following the automatic arrangement.
-                if (box.at) layout.tables[table] = *box.at;
+                if (box.at) layout.tables[relation] = *box.at;
             }
         });
         if (value == project().schema_layout) return EditResult{};
@@ -1027,8 +1036,9 @@ EditResult Editor::shape_schema_line(LinkSource link, SchemaLine shape) {
         auto value = arranged_with(project().schema_layout, [&](SchemaLayout& layout) {
             // A line with nothing said about it holds no entry at all, so
             // giving one back to the router is the same as never shaping it.
-            if (shape.empty()) layout.lines.erase(link);
-            else layout.lines[link] = std::move(shape);
+            const auto key = foreign_key_from(link);
+            if (shape.empty()) layout.lines.erase(key);
+            else layout.lines[key] = std::move(shape);
         });
         if (value == project().schema_layout) return EditResult{};
         delta.schema_layout = std::move(value);
@@ -1276,7 +1286,8 @@ EditResult Editor::set_key_auto_increment(ElementRef table, bool counting) {
     return impl_->edit(counting ? "Count the key up" : "Stop counting the key up", [&](Delta& delta) {
         if (!exists(project(), table)) return failure("The element no longer exists.");
         auto value = schema_with(project().schema, [&](SchemaOverrides& s) {
-            if (counting) s.counting_keys.insert(table); else s.counting_keys.erase(table);
+                const auto relation = relation_from(table);
+            if (counting) s.counting_keys.insert(relation); else s.counting_keys.erase(relation);
         });
         if (value == project().schema) return EditResult{};
         delta.schema = std::move(value);
@@ -1795,6 +1806,23 @@ EditResult Editor::erase(const std::vector<ElementRef>& elements,
         // same edit, so one undo brings the element, its answers and its
         // columns back together.
         const auto cut = [&](const ConnectorRef& ref) { return cut_connectors.contains(ref); };
+        // What the schema loses when these elements go.
+        //
+        // A relation and a foreign key have identities of their own now, and a
+        // derived identity cannot be turned back into the element it came
+        // from, so what is going is worked out forwards: every element being
+        // removed is asked what relational identity it would have produced,
+        // and those are what the schema's own state is cleared of.
+        std::set<domain::RelationId> gone_relations;
+        for (const auto& ref : gone) gone_relations.insert(domain::relation_from(ref));
+        std::set<domain::ForeignKeyId> gone_keys;
+        for (const auto& ref : gone)
+            if (const auto* entity = std::get_if<EntityId>(&ref))
+                gone_keys.insert(domain::foreign_key_from(domain::LinkSource{*entity}));
+        for (const auto& ref : cut_connectors)
+            std::visit([&](const auto& id) {
+                gone_keys.insert(domain::foreign_key_from(domain::LinkSource{id}));
+            }, ref);
         auto decided = project().decisions;
         std::erase_if(decided.isa, [&](const auto& entry) { return gone.contains(ElementRef{entry.first}); });
         std::erase_if(decided.composite, [&](const auto& entry) { return gone.contains(ElementRef{entry.first}); });
@@ -1811,28 +1839,23 @@ EditResult Editor::erase(const std::vector<ElementRef>& elements,
             return gone.contains(ElementRef{entry.first}) || gone.contains(ElementRef{entry.second})
                 || cut(ConnectorRef{entry.second});
         });
-        std::erase_if(decided.table_name, [&](const auto& entry) { return gone.contains(entry.first); });
+        std::erase_if(decided.table_name, [&](const auto& entry) { return gone_relations.contains(entry.first); });
         if (decided != project().decisions) delta.decisions = std::move(decided);
 
         auto overrides = project().schema;
-        std::erase_if(overrides.added, [&](const auto& entry) { return gone.contains(entry.first); });
+        std::erase_if(overrides.added, [&](const auto& entry) { return gone_relations.contains(entry.first); });
         std::erase_if(overrides.hidden, [&](const AttributeId& id) { return gone.contains(ElementRef{id}); });
-        std::erase_if(overrides.key_names, [&](const auto& entry) { return gone.contains(entry.first); });
+        std::erase_if(overrides.key_names, [&](const auto& entry) { return gone_relations.contains(entry.first); });
+        std::erase_if(overrides.counting_keys, [&](const auto& id) { return gone_relations.contains(id); });
         if (overrides != project().schema) delta.schema = std::move(overrides);
 
         // The schema's own arrangement is presentation, exactly as the diagram's
         // layout is, and it is dropped here for the same reason the diagram's is.
         auto arranged = project().schema_layout;
-        std::erase_if(arranged.tables, [&](const auto& entry) { return gone.contains(entry.first); });
-        std::erase_if(arranged.widths, [&](const auto& entry) { return gone.contains(entry.first); });
-        std::erase_if(arranged.heights, [&](const auto& entry) { return gone.contains(entry.first); });
-        std::erase_if(arranged.lines, [&](const auto& entry) {
-            return std::visit([&](const auto& id) {
-                using T = std::decay_t<decltype(id)>;
-                if constexpr (std::is_same_v<T, EntityId>) return gone.contains(ElementRef{id});
-                else return cut(ConnectorRef{id});
-            }, entry.first);
-        });
+        std::erase_if(arranged.tables, [&](const auto& entry) { return gone_relations.contains(entry.first); });
+        std::erase_if(arranged.widths, [&](const auto& entry) { return gone_relations.contains(entry.first); });
+        std::erase_if(arranged.heights, [&](const auto& entry) { return gone_relations.contains(entry.first); });
+        std::erase_if(arranged.lines, [&](const auto& entry) { return gone_keys.contains(entry.first); });
         if (arranged != project().schema_layout) delta.schema_layout = std::move(arranged);
         return EditResult{};
     });

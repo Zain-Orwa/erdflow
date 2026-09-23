@@ -1,5 +1,12 @@
 # Developing ERDFlow
 
+> **Settled work.** Do not change, replace or re-style anything in this
+> document to suit something new you have been asked to build. If what you are
+> building genuinely contradicts what is written here, stop and ask Zain, who
+> owns this project: say what you want to change, what the application will
+> look like afterwards, and whether it is a gain or a loss. He decides.
+> Full rule: [CLAUDE.md](../CLAUDE.md).
+
 ## Build and run
 
 Requirements: a C++20 compiler, CMake 3.21 or newer, and Qt 6.9 or newer with
@@ -249,3 +256,13 @@ actual UI for integration changes, measure performance-sensitive work, update
 docs to reflect implemented limits, and keep commits focused. Do not mark a
 roadmap phase complete because interfaces or screenshots exist. Current work
 remains uncommitted until it is recorded in Git.
+
+Work reaches GitHub as **focused pull requests**, one concern each, never
+the whole working tree at once (ADR-022 §9.13). Two changes share a pull
+request only when a real technical dependency makes them inseparable. Before
+the first push of a batch, inventory every tracked and untracked change,
+assign each to a pull request, and state the dependencies between them.
+Confirm the tests pass in Debug and Release, that nothing secret is included,
+and that no untracked implementation file has been left out. Then have the
+split approved. Never use a destructive Git operation to make a split
+cleaner: keep a backup of the working tree first.
