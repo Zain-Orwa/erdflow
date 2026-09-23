@@ -9,6 +9,7 @@
 #include "diagram_view.hpp"
 #include "export_dialog.hpp"
 #include "icons.hpp"
+#include "notice.hpp"
 #include "schema_view.hpp"
 #include "application/project_store.hpp"
 
@@ -226,6 +227,11 @@ private:
     QLabel* count_label_ = nullptr;
     QLabel* zoom_label_ = nullptr;
     QLabel* readiness_label_ = nullptr;
+    // A remark laid over the work when something goes wrong under the hand.
+    // The status bar keeps the record; this is for the moment itself, when a
+    // line along the bottom of the window is too far from where the person is
+    // looking to be read at all.
+    Notice* notice_ = nullptr;
     QAction* undo_ = nullptr;
     QAction* redo_ = nullptr;
     QAction* duplicate_ = nullptr;

@@ -184,7 +184,12 @@ public:
     // where nothing is. Reported rather than prevented: the end stays where the
     // hand left it, because a line that sprang back would be arguing with the
     // person drawing it.
-    std::function<void(const QString& warning)> warned;
+    // Something is wrong with what the hand just did, and where on the screen
+    // it did it. The place travels with the words because a warning about a
+    // connection belongs where the connection was attempted: that is where the
+    // pointer is, and so where the person is looking. In screen coordinates,
+    // since whoever shows it has a different idea of the origin.
+    std::function<void(const QString& warning, QPoint at)> warned;
 
     // Where the pointer asked what can be done here: which table, and which of
     // its columns where it was on one. The view finds the place; what may be

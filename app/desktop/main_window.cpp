@@ -1663,8 +1663,12 @@ void MainWindow::build_shell() {
     // reported, not refused, because a line that sprang back would be arguing
     // with the person drawing it. Said for long enough to be read, since it
     // explains something rather than confirming it.
-    schema_->warned = [this](const QString& warning) {
-        if (!warning.isEmpty()) statusBar()->showMessage(warning, 12000);
+    schema_->warned = [this](const QString& warning, QPoint at) {
+        if (warning.isEmpty()) return;
+        // Both: the status bar keeps it after the notice has gone, and the
+        // notice is what gets read, being put where the hand already is.
+        statusBar()->showMessage(warning, 12000);
+        if (notice_) notice_->say(warning, mapFromGlobal(at));
     };
     schema_->add_column = [this](std::size_t which) {
         if (!schema_ || which >= schema_->preview().tables.size()) return;
@@ -1822,6 +1826,11 @@ void MainWindow::build_shell() {
     view_menu->addAction(properties_dock->toggleViewAction());
     view_menu->addAction(validation_dock_->toggleViewAction());
     count_label_ = new QLabel(this);
+    // Laid over the whole window rather than over one view, so it is in the
+    // same place whatever is being worked on and never scrolls away with the
+    // thing it is about.
+    notice_ = new Notice(this);
+    notice_->wear(theme(theme_));
     readiness_label_ = new QLabel(this);
     zoom_label_ = new QLabel("100%", this);
     statusBar()->addWidget(count_label_);
@@ -2014,10 +2023,15 @@ void MainWindow::build_actions() {
     edit->setObjectName("editMenu");
     menuBar()->insertMenu(findChild<QMenu*>("viewMenu")->menuAction(), edit);
     undo_ = edit->addAction("Undo", QKeySequence::Undo, this, [this] {
+        // A remark never outlives the thing it remarks on: taking back the
+        // misplaced end takes back what was said about it, rather than leaving
+        // a warning standing over work that has been put right.
+        if (notice_) notice_->put_away();
         finish_field_edit(); canvas_->cancel_interaction(); show_result(editor_.undo());
     });
     undo_->setObjectName("undoCommand");
     redo_ = edit->addAction("Redo", QKeySequence::Redo, this, [this] {
+        if (notice_) notice_->put_away();
         finish_field_edit(); canvas_->cancel_interaction(); show_result(editor_.redo());
     });
     redo_->setObjectName("redoCommand");
@@ -3599,6 +3613,9 @@ void MainWindow::resizeEvent(QResizeEvent* event) {
     QMainWindow::resizeEvent(event);
     fit_toolbar();
     lay_out_schema();
+    // A notice stands where it was put, so it is put there again whenever the
+    // window it is laid over changes shape under it.
+    if (notice_) notice_->settle_again();
 }
 
 // A tool that has fallen off the end of the toolbar may as well not exist, so
@@ -3700,6 +3717,7 @@ void MainWindow::apply_appearance(ThemeId id) {
         schema_->set_theme(theme(id));
         schema_->set_notation(canvas_->notation());
     }
+    if (notice_) notice_->wear(theme(id));
     refresh_icons();
     refresh_explorer();
     // The panel's labels are written in the theme's own hues, so they are

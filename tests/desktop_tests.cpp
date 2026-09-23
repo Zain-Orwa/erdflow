@@ -8,6 +8,7 @@
 #include "app/desktop/symbols.hpp"
 #include "app/desktop/export_dialog.hpp"
 #include "app/desktop/main_window.hpp"
+#include "app/desktop/notice.hpp"
 #include "infrastructure/project_store.hpp"
 
 #include <QAction>
@@ -23,6 +24,7 @@
 #include <QGraphicsScene>
 #include <QDoubleSpinBox>
 #include <QClipboard>
+#include <QCursor>
 #include <QFile>
 #include <QFileInfo>
 #include <QMimeData>
@@ -2236,9 +2238,9 @@ int main(int argc, char** argv) {
                 if (!shapes.empty()) {
                     QString heard;
                     auto reported = schema->warned;
-                    schema->warned = [&](const QString& words) {
+                    schema->warned = [&](const QString& words, QPoint at) {
                         heard = words;
-                        if (reported) reported(words);
+                        if (reported) reported(words, at);
                     };
                     const auto tables = schema->table_boxes();
                     const auto& where = tables.front();
@@ -2268,6 +2270,98 @@ int main(int argc, char** argv) {
                             || heard.contains("points at"),
                             "And why where it was left cannot serve");
                     require(schema->loose_ends() > 0, "And it is left exactly where it was put");
+                    // And it is said where the hand is looking, not only along
+                    // the bottom of the window.
+                    {
+                        auto* notice = static_cast<desktop::Notice*>(
+                            window.findChild<QWidget*>("notice"));
+                        require(notice != nullptr, "The window has a notice to say it in");
+                        require(notice->isVisible(), "A warning comes up over the work");
+                        require(notice->saying().contains("belongs on"),
+                                "Saying the same thing the status bar was given");
+                        // And it stands where the hand let go, not at the
+                        // bottom of the window: a warning about a connection
+                        // belongs where the connection was attempted, which
+                        // is where the person is looking.
+                        const auto let_go = schema->mapTo(&window, adrift.toPoint());
+                        require(notice->geometry().adjusted(-40, -40, 40, 40).contains(let_go),
+                                "And it comes up beside the point the hand let go of");
+                        require(!notice->geometry().contains(let_go),
+                                "Standing clear of it, so what it is about is not covered");
+                        // It is not on a clock. Something has gone wrong under
+                        // the pointer, the pointer stops while it is read, and
+                        // moving on again is what says it has been.
+                        settle_for(900);
+                        require(notice->isVisible(),
+                                "It waits for the hand rather than going on a clock");
+                        const auto hand = QCursor::pos();
+                        QCursor::setPos(hand + QPoint(90, 90));
+                        settle_for(120);
+                        require(notice->isVisible(),
+                                "And it fades rather than vanishing: still there part way through");
+                        settle_for(700);
+                        require(!notice->isVisible(), "Gone once the fade is done");
+                        QCursor::setPos(hand);
+                        settle();
+                    }
+                    // The two ends are wrong in different ways, and are told
+                    // apart. Dropping an end onto a primary key used to be
+                    // reported as landing on "an ordinary column", which a
+                    // primary key plainly is not.
+                    //
+                    // Which corner belongs to which end is not knowable from
+                    // outside, so every end is tried against the key rows of
+                    // its own table until one of them complains.
+                    {
+                        // The capture was handed back after the drag above, so
+                        // it is put on again for these.
+                        schema->warned = [&](const QString& words, QPoint at) {
+                            heard = words;
+                            if (reported) reported(words, at);
+                        };
+                        bool checked = false;
+                        const auto send = [&](QEvent::Type kind, QPointF at, Qt::MouseButton button,
+                                              Qt::MouseButtons held) {
+                            QMouseEvent event(kind, at, schema->mapToGlobal(at.toPoint()),
+                                              button, held, Qt::NoModifier);
+                            QApplication::sendEvent(schema, &event);
+                        };
+                        for (const auto& shape : schema->line_shapes()) {
+                            if (checked) break;
+                            for (const auto& corner : {shape.front(), shape.back()}) {
+                                if (checked) break;
+                                const auto rows = schema->row_boxes();
+                                for (std::size_t t = 0; t < rows.size() && !checked; ++t) {
+                                    const auto& columns = schema->preview().tables[t].columns;
+                                    for (std::size_t row = 0; row < rows[t].size() && row < columns.size(); ++row) {
+                                        if (!columns[row].primary_key) continue;
+                                        const auto onto = QPointF(corner.x(), rows[t][row].center().y());
+                                        if (std::abs(onto.y() - corner.y()) < 2) continue;
+                                        heard.clear();
+                                        send(QEvent::MouseButtonPress, corner, Qt::LeftButton, Qt::LeftButton);
+                                        send(QEvent::MouseMove, onto, Qt::NoButton, Qt::LeftButton);
+                                        send(QEvent::MouseButtonRelease, onto, Qt::LeftButton, Qt::NoButton);
+                                        settle();
+                                        const bool landed_on_key = heard.contains("belongs on")
+                                            && (heard.contains("identified by") || heard.contains("not the one"));
+                                        if (landed_on_key) {
+                                            require(!heard.contains("ordinary column"),
+                                                    "A primary key is never called an ordinary column");
+                                            checked = true;
+                                        }
+                                        if (!heard.isEmpty()) {
+                                            child<QAction>(window, "undoCommand")->trigger();
+                                            settle();
+                                        }
+                                        if (checked) break;
+                                    }
+                                }
+                            }
+                        }
+                        require(checked,
+                                "An end dropped on a primary key is told it is a key, and which one");
+                        schema->warned = reported;
+                    }
                     // Put back, so what follows finds the schema as it was: the
                     // end was moved by an edit like any other, so one undo
                     // takes it back.

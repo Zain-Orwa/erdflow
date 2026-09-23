@@ -819,6 +819,41 @@ they would read from.
   out, which nothing can point at; a key of that table, but not the one this
   points at; or off the table, joining nothing. Said once when the hand lets go,
   not while it is still moving.
+
+  The two ends are told apart, because they are wrong in different ways: a
+  line runs *from* the key that points *to* the key pointed at, so the near
+  end has to sit on a column that does the pointing and the far end on the
+  column pointed at. A primary key is a perfectly good column to land on and a
+  very bad one to start from, and earns a different answer at each end — the
+  near end is told it is "a key this table is identified by, not a key that
+  points anywhere", the far end that it is "a key of this table, but not the
+  one X points at". It was previously reported at the near end as an ordinary
+  column, which a primary key is not.
+- **A warning comes up where the hand was, not along the bottom of the
+  window.** A `Notice` laid over the whole window and put beside the point the
+  pointer let go of: a remark about a connection belongs where the connection
+  was attempted, because that is where the person is looking, and a line along
+  the bottom of the window is too far from it to be read at all. It stands
+  below and to the right of that point, clear of the pointer so that what it
+  is about is not covered by what is said about it, and turns to the other
+  side where there is no room, so it never leaves the window. It keeps that
+  place when the window changes shape under it. Drawn in the theme's own amber —
+  the colour every palette already has for a warning, and the one a note on
+  the canvas is drawn in, so the two read as the same kind of thing said in
+  two places. What went wrong is in bold and why is under it, because the two
+  are read at different speeds: the first says whether to stop, the second
+  says what to do.
+
+  It is never dismissed and never taken away on a clock. A warning that has to
+  be clicked away stops the work it is about; one that goes after so many
+  seconds is gone before a slow reader has finished and still there long after
+  a quick one has. So it waits for the hand: something went wrong under the
+  pointer, the pointer stops while it is read, and moving on again is what
+  says it has been. It rises into place as it arrives and sinks back as it
+  goes, the movement tied to the fade so the two can never come apart. The
+  pointer passes straight through it, so it can never block the next thing to
+  be pressed, and undo takes it away with the thing it was about. The status
+  bar still keeps the record after it has gone.
 - **Another column is added where it will be read.** The table under the
   pointer shows an empty slot beneath its last row, which lights when the
   pointer is on it; pressing it makes the row and opens its name for typing in

@@ -1608,7 +1608,9 @@ void SchemaView::mouseReleaseEvent(QMouseEvent* event) {
         const auto found = std::find_if(routes_.begin(), routes_.end(), [&](const Routed& routed) {
             return routed.link && *routed.link == pulled->link;
         });
-        if (found != routes_.end()) warned(end_complaint(*found, pulled->grip));
+        if (found != routes_.end())
+            warned(end_complaint(*found, pulled->grip),
+                   mapToGlobal(event->position().toPoint()));
     }
     shaping_.reset();
     if (line_at(event->position())) {
@@ -1790,16 +1792,35 @@ QString SchemaView::end_complaint(const Routed& routed, Grip which) const {
         const auto on = QString::fromStdString(landed.name);
         // Why this particular row is the wrong one to have landed on, said in
         // the terms the schema itself uses rather than as a rule number.
+        //
+        // The two ends are wrong in different ways and are told apart here. A
+        // line runs from a foreign key to the key it points at, so the near
+        // end has to be on a column that does the pointing and the far end on
+        // the column pointed at. A primary key is a perfectly good column to
+        // land on and a very bad one to start from, which is why the same row
+        // earns a different answer at each end.
         QString because;
-        if (landed.primary_key && !from_end)
-            because = tr("%1 is a key of this table, but not the one %2 points at.").arg(on, wanted);
-        else if (landed.foreign_key)
-            because = tr("%1 is a foreign key of its own, running somewhere else.").arg(on);
-        else if (landed.ignored)
+        if (landed.ignored)
             because = tr("%1 is not a column at all: the conversion left it out, so nothing can "
-                         "point at it.").arg(on);
-        else
-            because = tr("%1 is an ordinary column. A key can only run to a key.").arg(on);
+                         "point at it and nothing can run from it.").arg(on);
+        else if (from_end) {
+            if (landed.foreign_key)
+                because = tr("%1 is a foreign key of its own, running somewhere else.").arg(on);
+            else if (landed.primary_key)
+                because = tr("%1 is a key this table is identified by, not a key that points "
+                             "anywhere. A line starts at the foreign key that does the "
+                             "pointing, and here that is %2.").arg(on, wanted);
+            else
+                because = tr("%1 holds no key, so no line runs from it.").arg(on);
+        } else {
+            if (landed.primary_key)
+                because = tr("%1 is a key of this table, but not the one %2 points at.").arg(on, wanted);
+            else if (landed.foreign_key)
+                because = tr("%1 is a foreign key of its own, running somewhere else. A foreign "
+                             "key points at what identifies a row, not at another pointer.").arg(on);
+            else
+                because = tr("%1 is an ordinary column. A key can only run to a key.").arg(on);
+        }
         return tr("This end has been left on %1, and it belongs on %2. %3")
             .arg(on, wanted, because);
     }
