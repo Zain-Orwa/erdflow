@@ -2103,6 +2103,10 @@ void notation_tests() {
     view.fit_diagram();
     QApplication::processEvents();
     require(view.notation() == desktop::Notation::CrowsFoot, "Crow's foot is the default notation");
+    // An attribute is sized by hand as an entity is: a name that will not fit
+    // the default has to be able to be given room.
+    require(desktop::entity_body.width == 148 && desktop::entity_body.height == 86,
+            "The entity's default is the one that was settled on");
 
     const auto render = [&] {
         QApplication::processEvents();

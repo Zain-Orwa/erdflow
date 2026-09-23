@@ -5333,6 +5333,14 @@ void MainWindow::refresh_export_actions() {
 void MainWindow::load_example() {
     if (!confirm_discard()) return;
     application::Editor example(ids_);
+    // This diagram was laid out when a body was half the size it is now. Rather than re-typing every coordinate in it, each rectangle is
+    // taken at the scale the bodies grew by: the arrangement is kept exactly,
+    // and the list below still reads as the layout it is rather than as a
+    // column of unrelated numbers.
+    const auto at = [](double x, double y, double wide, double tall) {
+        return domain::Rect{x * diagram_scale, y * diagram_scale,
+                            wide * diagram_scale, tall * diagram_scale};
+    };
     example.rename_project("University · Students, courses and professors");
     // The diagram an introductory course draws: three entities, the three ways
     // they relate, and one of every kind of attribute -- a key, a composite
@@ -5363,53 +5371,53 @@ void MainWindow::load_example() {
         example.update_participant(relationship, *joined.participant, maximum, participation, "");
     };
 
-    const auto student = add_entity("Student", {-441, -195, 160, 80});
-    const auto course = add_entity("Course", {-441, 319, 160, 80});
-    const auto professor = add_entity("Professor", {433, 319, 160, 80});
+    const auto student = add_entity("Student", at(-441, -195, 160, 80));
+    const auto course = add_entity("Course", at(-441, 319, 160, 80));
+    const auto professor = add_entity("Professor", at(433, 319, 160, 80));
 
     // A student may enroll in any number of courses and a course may hold any
     // number of students, so the pair that resolves into its own table later.
-    const auto enrolled = add_relationship("Enrolled", {-456, 33, 190, 110});
+    const auto enrolled = add_relationship("Enrolled", at(-456, 33, 190, 110));
     join(enrolled, student, Cardinality::Many, Participation::Partial);
     join(enrolled, course, Cardinality::Many, Participation::Partial);
     // A course is taught by at most one professor, and a professor may be
     // between courses, so neither side is obliged to take part.
-    const auto teaches = add_relationship("Teaches", {-52, 304, 190, 110});
+    const auto teaches = add_relationship("Teaches", at(-52, 304, 190, 110));
     join(teaches, course, Cardinality::One, Participation::Partial);
     join(teaches, professor, Cardinality::One, Participation::Partial);
     // Mentoring is the one side that is compulsory: every professor mentors,
     // while a student need not be mentored at all.
-    const auto mentor = add_relationship("Mentor", {415, -208, 190, 110});
+    const auto mentor = add_relationship("Mentor", at(415, -208, 190, 110));
     join(mentor, student, Cardinality::Many, Participation::Partial);
     join(mentor, professor, Cardinality::One, Participation::Total);
 
     // A student is identified by an ID, named by a composite whose three parts
     // hang off it, has an age nobody stores, and may be reached on more than
     // one telephone.
-    add_attribute("ID", {-727, -180, 150, 60}, student, AttributeKind::Key);
-    const auto student_name = add_attribute("Name", {-544, -400, 150, 60}, student, AttributeKind::Composite);
-    add_attribute("First", {-805, -515, 150, 60}, student_name);
-    add_attribute("Mid", {-617, -544, 150, 60}, student_name);
-    add_attribute("Last", {-418, -542, 150, 60}, student_name);
-    add_attribute("Gender", {-715, -300, 150, 60}, student);
-    add_attribute("Birth Date", {-367, -356, 150, 60}, student);
-    add_attribute("Age", {-170, -363, 150, 60}, student, AttributeKind::Derived);
-    add_attribute("Phone", {27, -360, 150, 60}, student, AttributeKind::Multivalued);
+    add_attribute("ID", at(-727, -180, 150, 60), student, AttributeKind::Key);
+    const auto student_name = add_attribute("Name", at(-544, -400, 150, 60), student, AttributeKind::Composite);
+    add_attribute("First", at(-805, -515, 150, 60), student_name);
+    add_attribute("Mid", at(-617, -544, 150, 60), student_name);
+    add_attribute("Last", at(-418, -542, 150, 60), student_name);
+    add_attribute("Gender", at(-715, -300, 150, 60), student);
+    add_attribute("Birth Date", at(-367, -356, 150, 60), student);
+    add_attribute("Age", at(-170, -363, 150, 60), student, AttributeKind::Derived);
+    add_attribute("Phone", at(27, -360, 150, 60), student, AttributeKind::Multivalued);
 
-    add_attribute("ID", {-576, 506, 150, 60}, course, AttributeKind::Key);
-    add_attribute("Name", {-728, 387, 150, 60}, course);
-    add_attribute("Credit Hours", {-707, 263, 150, 60}, course);
+    add_attribute("ID", at(-576, 506, 150, 60), course, AttributeKind::Key);
+    add_attribute("Name", at(-728, 387, 150, 60), course);
+    add_attribute("Credit Hours", at(-707, 263, 150, 60), course);
 
-    add_attribute("ID", {277, 506, 150, 60}, professor, AttributeKind::Key);
-    add_attribute("Name", {489, 506, 150, 60}, professor);
-    add_attribute("Salary", {661, 414, 150, 60}, professor);
+    add_attribute("ID", at(277, 506, 150, 60), professor, AttributeKind::Key);
+    add_attribute("Name", at(489, 506, 150, 60), professor);
+    add_attribute("Salary", at(661, 414, 150, 60), professor);
 
     // The date belongs to the enrollment rather than to the student or to the
     // course, which is the reason a relationship may carry attributes at all.
     // Its ellipse is the one that is drawn wider than the rest, because the
     // name is longer than the others and an example should not open on a
     // label that has been cut short.
-    add_attribute("Enrollment Date", {-175, 17, 200, 60}, enrolled);
+    add_attribute("Enrollment Date", at(-175, 17, 200, 60), enrolled);
 
     show_result(editor_.replace_project(example.project()));
     path_.clear();

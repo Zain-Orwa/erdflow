@@ -321,6 +321,49 @@ not been built yet. Their presence in those documents is not a completion claim.
   relationship, or the reverse, is a warning, not a fault. The ISA triangle
   wears **d** or **o** for disjoint or overlapping, and a total specialization
   draws its link to the supertype as a double line. Project files are version 13.
+- **A default is a starting size, not a ruling.** A newly drawn entity is
+  148 by 86, and every other body is proportioned to sit beside it. The
+  figures are marked in the source as defaults that are not to be changed:
+  they decide what somebody meets when they draw an element and nothing more,
+  since every element is then pulled about by its corners and edges or given
+  a width and a height in the Properties panel, and a size given by hand is
+  kept for that element and stored with the document.
+- **An attribute is sized by hand, as an entity is.** Both hold a name, and
+  how wide and how tall each is are two separate questions — a long name
+  wants width where a second line wants height — so both answer to each of
+  their four edges as well as to their corners, the side that is pulled
+  moving and the side opposite it staying where it was. An attribute whose
+  name does not fit the default can now be given room rather than eliding.
+- **What is drawn on the diagram is scaled apart from what is sized by it.**
+  Two figures, each tunable without disturbing the other or the defaults
+  above. `lettering_scale` carries the type, because a shape only has to be
+  recognised where a name has to be read: text is the one part of a diagram
+  that must resolve into letters rather than into an outline, and it had been
+  set small enough that a reader zoomed in before the diagram read at all.
+  `connector_scale` carries the lines and everything on them — their weight,
+  the crow's feet, the grips that bend and route them, the padlock that pins
+  their ends, the mark that says a line carries a remark. A connector is what
+  a reader traces across a crowded diagram, and a control they cannot see is
+  a control they do not know they have.
+
+  The shapes turned out not to be what was hard to read; enlarging them was
+  the wrong answer twice before the lettering and the connectors were
+  separated out. This is the conceptual canvas only — the Relational Schema
+  sizes its own tables from what they hold and refers to neither figure.
+- **The diagram is lettered for legibility.** One `lettered()` helper gives
+  every name on the canvas its face and its size, so nothing on the diagram
+  can drift out of step with the rest of it. The face is asked for as a list
+  — Inter, Source Sans 3, IBM Plex Sans, Segoe UI, SF Pro Text, and the
+  platform's own interface face last — because no one face is on every
+  machine, and each is a humanist sans of much the same proportions, chosen
+  for a tall x-height and open apertures. An uppercase I, a lowercase l and a
+  figure 1 that cannot be taken for one another matter more on a diagram than
+  they do elsewhere, because a name read wrongly is a model read wrongly.
+  Weight and underlining are left to whoever asked, so a key attribute is
+  still underlined and an entity still bold. Two places are deliberately left
+  out: the overlay that already compensates for the zoom, and the notation
+  samples, which are drawn into a pixmap of their own rather than in diagram
+  units.
 - Associative entities: choose Associative as a relationship's kind in Properties and it
   takes the entity body size and palette, since it converts to a relation of its
   own, and is drawn as a filled diamond inside an unfilled rectangle, which is

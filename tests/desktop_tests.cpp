@@ -1879,8 +1879,12 @@ int main(int argc, char** argv) {
             require(found.size() == 1, "A name finds the one thing carrying it");
             const auto middle = window.canvas()->mapToScene(window.canvas()->viewport()->rect().center());
             const auto where = window.editor().project().layout.at(found.front());
-            require(std::abs(middle.x() - (where.x + where.width / 2)) < 160
-                        && std::abs(middle.y() - (where.y + where.height / 2)) < 160,
+            // Within a body's width of the centre. Said that way rather than
+            // as a number, so it still means "near the middle" whatever size
+            // the bodies are drawn at.
+            const auto near_enough = desktop::entity_body.width;
+            require(std::abs(middle.x() - (where.x + where.width / 2)) < near_enough
+                        && std::abs(middle.y() - (where.y + where.height / 2)) < near_enough,
                     "And the diagram brings it to the middle rather than leaving it to be hunted for");
 
             // Nothing about the document moved.
