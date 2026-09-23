@@ -531,6 +531,9 @@ private:
     // What the project says about the arrangement, in the painter's units.
     // Read from the model rather than kept here, so that an undo of a move or
     // of a shape is seen the same way as an undo of anything else.
+    // What the model keeps, as the painter wants it. The one place the two
+    // representations meet.
+    [[nodiscard]] static Shape as_shape(const domain::SchemaLine& line);
     [[nodiscard]] Shape shape_of(const domain::LinkSource& link) const;
     [[nodiscard]] bool line_is_shaped(const domain::LinkSource& link) const;
     [[nodiscard]] std::optional<QPointF> placed_by_hand(const domain::ElementRef& table) const;

@@ -161,10 +161,10 @@ PreviewColumn generated_key(std::string name) {
 // The table is named by the element it came from, which is the only stable
 // thing an invented column has to be remembered against.
 PreviewColumn generated_key_for(const Project& project, const ElementRef& table, std::string suggested) {
-    const auto chosen = project.schema.key_names.find(table);
+    const auto chosen = project.schema.key_names.find(relation_from(table));
     auto column = generated_key(chosen != project.schema.key_names.end() ? chosen->second
                                                                          : std::move(suggested));
-    column.auto_increment = project.schema.counting_keys.contains(table);
+    column.auto_increment = project.schema.counting_keys.contains(relation_from(table));
     return column;
 }
 } // namespace
@@ -203,7 +203,7 @@ namespace {
 // What a table is called: the name typed over it, else the entity's own name
 // under the project's naming convention.
 std::string table_name(const Project& project, const ElementRef& origin, const std::string& base) {
-    const auto typed = project.decisions.table_name.find(origin);
+    const auto typed = project.decisions.table_name.find(relation_from(origin));
     if (typed != project.decisions.table_name.end()) return typed->second;
     return project.decisions.naming == TableNaming::AsDrawn ? base : plural_of(base);
 }
@@ -255,7 +255,7 @@ void add_attribute(const Project& project, const ElementRef& owner,
 // where a reader expects a column they added themselves to be.
 void add_schema_only(const Project& project, const ElementRef& table,
                      std::vector<PreviewColumn>& into) {
-    const auto found = project.schema.added.find(table);
+    const auto found = project.schema.added.find(relation_from(table));
     if (found == project.schema.added.end()) return;
     for (const auto& one : found->second) {
         PreviewColumn column;
@@ -308,6 +308,8 @@ SchemaPreview schema_preview(const Project& project) {
         }
         if (key_columns(table).empty() && !entity.weak)
             table.columns.insert(table.columns.begin(), generated_key_for(project, ElementRef{id}, entity.name + "ID"));
+        table.id = relation_from(ElementRef{id});
+        table.provenance = Provenance{ElementRef{id}, ConversionRule::EntityToRelation};
         table_of.emplace(ElementRef{id}, preview.tables.size());
         preview.tables.push_back(std::move(table));
     }
@@ -332,6 +334,11 @@ SchemaPreview schema_preview(const Project& project) {
         for (const auto& [attribute_id, attribute] : owned_by(project, ElementRef{id}))
             add_attribute(project, ElementRef{id}, attribute_id, attribute, table.columns);
         add_schema_only(project, ElementRef{id}, table.columns);
+        table.id = relation_from(ElementRef{id});
+        table.provenance = Provenance{ElementRef{id},
+                                      relationship.associative
+                                          ? ConversionRule::AssociativeToBridge
+                                          : ConversionRule::ManyToManyToBridge};
         table_of.emplace(ElementRef{id}, preview.tables.size());
         preview.tables.push_back(std::move(table));
     }
@@ -349,6 +356,8 @@ SchemaPreview schema_preview(const Project& project) {
         value.primary_key = false;
         table.columns.push_back(value);
         add_schema_only(project, ElementRef{id}, table.columns);
+        table.id = relation_from(ElementRef{id});
+        table.provenance = Provenance{ElementRef{id}, ConversionRule::MultivaluedToRelation};
         table_of.emplace(ElementRef{id}, preview.tables.size());
         preview.tables.push_back(std::move(table));
     }
@@ -396,6 +405,7 @@ SchemaPreview schema_preview(const Project& project) {
         column.optional_link = optional;
         column.one_to_one = one_to_one;
         column.link = link;
+        column.key_id = foreign_key_from(link);
         preview.tables[into].columns.push_back(column);
     };
 

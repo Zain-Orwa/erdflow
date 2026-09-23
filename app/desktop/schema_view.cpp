@@ -734,7 +734,7 @@ double SchemaView::width_of(const domain::PreviewTable& table) const {
     if (const auto held = resizing_to_.find(*table.origin); held != resizing_to_.end())
         return held->second.box.width();
     const auto& widths = editor_.project().schema_layout.widths;
-    const auto found = widths.find(*table.origin);
+    const auto found = widths.find(table.id);
     return found == widths.end() ? natural_width(table) : found->second;
 }
 
@@ -747,7 +747,7 @@ double SchemaView::height_of(const domain::PreviewTable& table, double natural) 
     if (const auto held = resizing_to_.find(*table.origin); held != resizing_to_.end())
         return std::max(natural, held->second.box.height());
     const auto& heights = editor_.project().schema_layout.heights;
-    const auto found = heights.find(*table.origin);
+    const auto found = heights.find(table.id);
     return found == heights.end() ? natural : std::max(natural, found->second);
 }
 
@@ -1203,12 +1203,27 @@ void SchemaView::arrange() {
         if (shape.from && !shape.from->on_table) reach(shape.from->at);
         if (shape.to && !shape.to->on_table) reach(shape.to->at);
     };
-    for (const auto& [link, line] : editor_.project().schema_layout.lines) {
-        (void)line;
-        measure(shape_of(link));
+    for (const auto& [key, line] : editor_.project().schema_layout.lines) {
+        (void)key;
+        measure(as_shape(line));
     }
     if (shaping_shape_) measure(shaping_shape_->second);
     setMinimumSize(static_cast<int>(widest + 40), static_cast<int>(tallest + 30));
+}
+
+SchemaView::Shape SchemaView::as_shape(const domain::SchemaLine& line) {
+    Shape shape;
+    shape.route.reserve(line.route.size());
+    for (const auto& at : line.route) shape.route.emplace_back(at.x, at.y);
+    // The model keeps plain points; the painter wants Qt's. Converted here,
+    // at the one boundary, rather than everywhere either is used.
+    const auto brought = [](const std::optional<domain::SchemaEnd>& end) {
+        return end ? std::optional<EndAnchor>{EndAnchor{end->on_table, QPointF(end->at.x, end->at.y)}}
+                   : std::nullopt;
+    };
+    shape.from = brought(line.from);
+    shape.to = brought(line.to);
+    return shape;
 }
 
 SchemaView::Shape SchemaView::shape_of(const domain::LinkSource& link) const {
@@ -1216,25 +1231,14 @@ SchemaView::Shape SchemaView::shape_of(const domain::LinkSource& link) const {
     // and the model has not been told yet.
     if (shaping_shape_ && shaping_shape_->first == link) return shaping_shape_->second;
     const auto& lines = editor_.project().schema_layout.lines;
-    const auto found = lines.find(link);
+    const auto found = lines.find(domain::foreign_key_from(link));
     if (found == lines.end()) return {};
-    Shape shape;
-    shape.route.reserve(found->second.route.size());
-    for (const auto& at : found->second.route) shape.route.emplace_back(at.x, at.y);
-    // The model keeps plain points; the painter wants Qt's. Converted here,
-    // at the one boundary, rather than everywhere either is used.
-    const auto brought = [](const std::optional<domain::SchemaEnd>& end) {
-        return end ? std::optional<EndAnchor>{EndAnchor{end->on_table, QPointF(end->at.x, end->at.y)}}
-                   : std::nullopt;
-    };
-    shape.from = brought(found->second.from);
-    shape.to = brought(found->second.to);
-    return shape;
+    return as_shape(found->second);
 }
 
 bool SchemaView::line_is_shaped(const domain::LinkSource& link) const {
     if (shaping_shape_ && shaping_shape_->first == link) return true;
-    return editor_.project().schema_layout.lines.contains(link);
+    return editor_.project().schema_layout.lines.contains(domain::foreign_key_from(link));
 }
 
 std::optional<QPointF> SchemaView::placed_by_hand(const domain::ElementRef& table) const {
@@ -1245,7 +1249,7 @@ std::optional<QPointF> SchemaView::placed_by_hand(const domain::ElementRef& tabl
         pulled != resizing_to_.end() && moves_corner(pulled->second.pull))
         return pulled->second.box.topLeft();
     const auto& tables = editor_.project().schema_layout.tables;
-    const auto found = tables.find(table);
+    const auto found = tables.find(domain::relation_from(table));
     if (found == tables.end()) return std::nullopt;
     return QPointF(found->second.x, found->second.y);
 }
@@ -1755,9 +1759,9 @@ void SchemaView::commit_arrangement() {
         // edge of a table that had been made taller must leave its height
         // alone, so the untouched axis carries forward whatever the project
         // already holds.
-        const auto held = [](const std::map<domain::ElementRef, double>& sizes,
+        const auto held = [](const std::map<domain::RelationId, double>& sizes,
                              const domain::ElementRef& table) {
-            const auto found = sizes.find(table);
+            const auto found = sizes.find(domain::relation_from(table));
             return found == sizes.end() ? 0.0 : found->second;
         };
         std::map<domain::ElementRef, domain::SchemaTableBox> boxes;
@@ -2376,7 +2380,8 @@ void SchemaView::reroute() {
 // rather than among the ones the router worked out.
 std::size_t SchemaView::shaped_lines() const {
     auto shaped_count = editor_.project().schema_layout.lines.size();
-    if (shaping_shape_ && !editor_.project().schema_layout.lines.contains(shaping_shape_->first))
+    if (shaping_shape_ && !editor_.project().schema_layout.lines.contains(
+            domain::foreign_key_from(shaping_shape_->first)))
         ++shaped_count;
     return shaped_count;
 }
@@ -2387,11 +2392,12 @@ std::size_t SchemaView::loose_ends() const {
         if (shape.from && !shape.from->on_table) ++loose;
         if (shape.to && !shape.to->on_table) ++loose;
     };
-    for (const auto& [link, line] : editor_.project().schema_layout.lines) {
-        (void)line;
-        count(shape_of(link));
+    for (const auto& [key, line] : editor_.project().schema_layout.lines) {
+        (void)key;
+        count(as_shape(line));
     }
-    if (shaping_shape_ && !editor_.project().schema_layout.lines.contains(shaping_shape_->first))
+    if (shaping_shape_ && !editor_.project().schema_layout.lines.contains(
+            domain::foreign_key_from(shaping_shape_->first)))
         count(shaping_shape_->second);
     return loose;
 }

@@ -653,7 +653,7 @@ geometry changes use **Apply position and size**.
 
 | Phase | Evidence and remaining work |
 | --- | --- |
-| 0 — Architecture | Completed review; ADR-001–013 accepted. ADR-014 records implementation choices. ADR-015 records export and interchange formats, whose picture half is now implemented and whose relational half is not; ADR-016 records project organisation and the start experience, which is not implemented; ADR-017 records review comments, which are implemented and are deliberately kept apart from an element's description and from the Note element; ADR-018 records that search narrows the diagram rather than walking hit to hit, which is implemented. |
+| 0 — Architecture | Completed review; ADR-001–013 accepted. ADR-014 records implementation choices. ADR-015 records export and interchange formats, whose picture half is now implemented and whose relational half is not; ADR-016 records project organisation and the start experience, which is not implemented; ADR-017 records review comments, which are implemented and are deliberately kept apart from an element's description and from the Note element; ADR-018 records that search narrows the diagram rather than walking hit to hit, which is implemented; ADR-021 records relational identity and provenance, which is implemented. |
 | 1 — Build foundation | Exit criteria met: layered CMake targets, warning flags, Debug/Release, passing suites, macOS launch, and committed repository state. Windows/Linux instructions exist but those platforms are unverified. |
 | 2 — Shell | Functional desktop shell delivered. Future Schema/Table/SQL/Data navigation waits for usable destinations. |
 | 3 — Commands | Implemented Qt-free semantic operations, atomic deltas, dirty state, bounded undo/redo. |
@@ -830,6 +830,31 @@ their own and a history of their own — is still a later and separate thing.
   wrong type is SQL that will not run. New `Attribute::auto_increment` and
   `SchemaColumn::auto_increment`, format version 25.
 
+- **The Relational Schema owns its identities** (ADR-021). A relation is no
+  longer keyed by the conceptual element it was derived from: it has a
+  `RelationId` of its own and records that element as its `origin`, with the
+  conversion rule that produced it. A foreign key has a `ForeignKeyId` for the
+  same reason. `TableId` is deliberately not used, being reserved for `Table`,
+  which stays a distinct internal concept and surfaces inside the Relational
+  Design workspace rather than a workspace of its own (ADR-022).
+
+  The identity is *derived* from the origin rather than drawn from the
+  generator, so the same project opened twice yields the same relations and
+  everything kept against them — place, width, height, typed name, added
+  columns, invented key names, counting keys, shaped lines — is still theirs.
+  It depends on the origin alone and never on the conversion rule, or
+  answering a conversion question differently would orphan all of it.
+
+  Validation asks the question forwards, since a derived identity cannot be
+  turned back into its origin: it works out what identities the project could
+  produce and checks the schema's state refers to one of them. Format version
+  26; a file written before it is migrated on load by the same derivation, so
+  the same old file always produces the same relations.
+
+  Behaviour is unchanged by design. Relations made by hand, schema-first
+  projects, SQL import and three-way reconciliation are the next steps and are
+  not built.
+
 **Not implemented.** `readiness()` itself and the gate it feeds (Phase 14);
 relational objects with identities of their own, and editing them as such
 (Phase 24); the generation baseline and three-way reconciliation (Phase 25);
@@ -958,7 +983,9 @@ like any other, and it is now asked the same questions the diagram half is.
   unnoticed; four hundred typed table names were accounted 389 KiB and in fact
   retained 17.7 MiB.
 
-**Format.** Version 25 records whether a column counts itself up; version 24
+**Format.** Version 26 gives the Relational Schema identities of its own and
+keys its state by them; version 25 records whether a column counts itself up;
+version 24
 records what a key the conversion invented has been
 renamed to; version 21 records where the schema differs from the diagram;
 version 22 records how it has been arranged; version 23 records how tall a

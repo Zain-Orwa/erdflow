@@ -3001,14 +3001,14 @@ int main(int argc, char** argv) {
                     if (invented) break;
                 }
                 require(invented.has_value(), "The example has a key the conversion invented");
-                require(!window.editor().project().schema.counting_keys.contains(*whose),
+                require(!window.editor().project().schema.counting_keys.contains(relation_from(*whose)),
                         "Which does not count itself up to begin with");
                 choose(*invented, "schemaRuleIdentity");
-                require(window.editor().project().schema.counting_keys.contains(*whose),
+                require(window.editor().project().schema.counting_keys.contains(relation_from(*whose)),
                         "Choosing IDENTITY makes it count itself up");
                 child<QAction>(window, "undoCommand")->trigger();
                 settle();
-                require(!window.editor().project().schema.counting_keys.contains(*whose),
+                require(!window.editor().project().schema.counting_keys.contains(relation_from(*whose)),
                         "And that undoes like anything else");
             }
 
