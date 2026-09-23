@@ -1,3 +1,9 @@
+// ERDFlow — settled work. Do not change, replace or re-style anything here to
+// suit something new you have been asked to build. If what you are building
+// genuinely contradicts what is here, stop and ask Zain, who owns this project:
+// say what you want to change, what the application will LOOK like afterwards,
+// and whether it is a gain or a loss. He decides. Fixing a real defect is not
+// covered by this — fix it and say what was wrong. Full rule: CLAUDE.md.
 #include "main_window.hpp"
 #include "export_dialog.hpp"
 #include "ribbon.hpp"
@@ -39,6 +45,7 @@
 #include <QScreen>
 #include <QMenuBar>
 #include <QMenu>
+#include <QColorDialog>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPaintEvent>
@@ -49,6 +56,7 @@
 #include <QScopeGuard>
 #include <QScrollArea>
 #include <QSettings>
+#include <QStackedWidget>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QStandardItemModel>
@@ -958,6 +966,9 @@ MainWindow::MainWindow(application::Editor& editor, application::ProjectStore& s
     canvas_->on_zoom = [this](double factor) {
         zoom_label_->setText(QString::number(qRound(factor * 100)) + "%");
     };
+    // The application opens on the home screen, with the work's own
+    // furniture put away behind it until somebody chooses something to do.
+    show_home(true);
     refresh();
 }
 
@@ -1657,8 +1668,12 @@ void MainWindow::build_shell() {
     // reported, not refused, because a line that sprang back would be arguing
     // with the person drawing it. Said for long enough to be read, since it
     // explains something rather than confirming it.
-    schema_->warned = [this](const QString& warning) {
-        if (!warning.isEmpty()) statusBar()->showMessage(warning, 12000);
+    schema_->warned = [this](const QString& warning, QPoint at) {
+        if (warning.isEmpty()) return;
+        // Both: the status bar keeps it after the notice has gone, and the
+        // notice is what gets read, being put where the hand already is.
+        statusBar()->showMessage(warning, 12000);
+        if (notice_) notice_->say(warning, mapFromGlobal(at));
     };
     schema_->add_column = [this](std::size_t which) {
         if (!schema_ || which >= schema_->preview().tables.size()) return;
@@ -1738,7 +1753,53 @@ void MainWindow::build_shell() {
     instructions->setObjectName("canvasInstructions");
     instructions->setContentsMargins(18, 10, 18, 10);
     layout->addWidget(instructions);
-    setCentralWidget(workspace);
+    // The home screen and the workspace both exist from the start, stacked,
+    // so moving between them is a change of which is in front rather than a
+    // teardown and a rebuild.
+    home_ = new HomePage(this);
+    home_->open_project = [this] { show_home(false); open_dialog(); };
+    home_->new_project = [this] { show_home(false); new_project(); };
+    home_->open_example = [this] { show_home(false); load_example(); };
+    home_->leave = [this] { show_home(false); };
+    // The platform's own folder chooser, opened by the window rather than by
+    // the page, so the page itself never stops and waits for anybody.
+    home_->ask_where = [this](const QString& start) {
+        return QFileDialog::getExistingDirectory(this, "Where should the project live?", start);
+    };
+    // Pressing Create takes the route that is chosen. A route that cannot yet
+    // be taken is never chosen, so there is no case here for one that leads
+    // nowhere.
+    home_->route_chosen = [this](StartRoute route) {
+        switch (route) {
+        case StartRoute::Conceptual:
+            show_home(false);
+            new_project();
+            if (home_ && home_->details() && !home_->details()->project_name().isEmpty())
+                show_result(editor_.rename_project(home_->details()->project_name().toStdString()),
+                            false);
+            return;
+        case StartRoute::Template:
+            // Templates are not built; the bundled example is the one
+            // ready-made project there is, so that is what this opens.
+            load_example();
+            return;
+        case StartRoute::Import:
+            show_home(false);
+            open_dialog();
+            return;
+        case StartRoute::RelationalDesign:
+        case StartRoute::Sql:
+            // Neither route is enabled, so neither can be chosen. Named here
+            // so that enabling one later is a compiler error until somebody
+            // says what it should do.
+            return;
+        }
+    };
+    pages_ = new QStackedWidget(this);
+    pages_->setObjectName("pages");
+    pages_->addWidget(home_);
+    pages_->addWidget(workspace);
+    setCentralWidget(pages_);
 
     auto* explorer_dock = new QDockWidget("Explorer", this);
     explorer_dock->setObjectName("explorerDock");
@@ -1816,6 +1877,11 @@ void MainWindow::build_shell() {
     view_menu->addAction(properties_dock->toggleViewAction());
     view_menu->addAction(validation_dock_->toggleViewAction());
     count_label_ = new QLabel(this);
+    // Laid over the whole window rather than over one view, so it is in the
+    // same place whatever is being worked on and never scrolls away with the
+    // thing it is about.
+    notice_ = new Notice(this);
+    notice_->wear(theme(theme_));
     readiness_label_ = new QLabel(this);
     zoom_label_ = new QLabel("100%", this);
     statusBar()->addWidget(count_label_);
@@ -2007,11 +2073,63 @@ void MainWindow::build_actions() {
     // Named like the window's other menus, so it can be found by name.
     edit->setObjectName("editMenu");
     menuBar()->insertMenu(findChild<QMenu*>("viewMenu")->menuAction(), edit);
+
+    // Home, between File and Edit: where somebody goes to start something
+    // rather than to do something to what is already open. Edit keeps Undo,
+    // Redo and the rest, which is where anybody would look for them.
+    auto* home_menu = new QMenu("&Home", this);
+    home_menu->setObjectName("homeMenu");
+    menuBar()->insertMenu(edit->menuAction(), home_menu);
+    auto* go_home = home_menu->addAction("Home", QKeySequence("Ctrl+Shift+H"),
+                                         this, [this] { show_home(true); });
+    go_home->setObjectName("goHome");
+    go_home->setToolTip("The screen ERDFlow opens on, where a project is started or found.");
+    home_menu->addSeparator();
+    home_menu->addAction(findChild<QAction*>("newProject"));
+    home_menu->addAction(findChild<QAction*>("openProject"));
+    home_menu->addSeparator();
+    auto* examples = home_menu->addAction("Open example", this, [this] { load_example(); });
+    examples->setObjectName("homeExamples");
+    // Recent and Templates are named by the home screen and are not built, so
+    // they are not offered here either: a menu entry that does nothing is
+    // worse than one that is missing.
+
+    // Design: what is done to the model as a whole rather than to one thing in
+    // it. Arrange and Appearance already exist on the schema's own header; the
+    // menu is where they are reachable from the keyboard and from a workspace
+    // that has no header of its own.
+    auto* design_menu = new QMenu("&Design", this);
+    design_menu->setObjectName("designMenu");
+    menuBar()->insertMenu(findChild<QMenu*>("viewMenu")->menuAction(), design_menu);
+    // File · Home · Edit · Insert · Design · View · Help. Insert is built
+    // later than this and lands ahead of Design, so Design is moved behind it
+    // once both are there.
+    if (auto* insert_menu = findChild<QMenu*>("insertMenu")) {
+        menuBar()->removeAction(design_menu->menuAction());
+        const auto& order = menuBar()->actions();
+        const auto at = std::find(order.begin(), order.end(), insert_menu->menuAction());
+        menuBar()->insertMenu(at + 1 == order.end() ? nullptr : *(at + 1),
+                              design_menu);
+    }
+    auto* to_schema = design_menu->addAction("Relational Design", QKeySequence("Ctrl+R"),
+                                             this, [this] { show_schema(true); });
+    to_schema->setObjectName("designRelational");
+    design_menu->addSeparator();
+    auto* tidy = design_menu->addAction("Arrange the relational design", this, [this] {
+        if (schema_) schema_->tidy();
+    });
+    tidy->setObjectName("designArrange");
+    tidy->setToolTip("Lay the tables out again from scratch, undoing any arrangement by hand.");
     undo_ = edit->addAction("Undo", QKeySequence::Undo, this, [this] {
+        // A remark never outlives the thing it remarks on: taking back the
+        // misplaced end takes back what was said about it, rather than leaving
+        // a warning standing over work that has been put right.
+        if (notice_) notice_->put_away();
         finish_field_edit(); canvas_->cancel_interaction(); show_result(editor_.undo());
     });
     undo_->setObjectName("undoCommand");
     redo_ = edit->addAction("Redo", QKeySequence::Redo, this, [this] {
+        if (notice_) notice_->put_away();
         finish_field_edit(); canvas_->cancel_interaction(); show_result(editor_.redo());
     });
     redo_->setObjectName("redoCommand");
@@ -3593,6 +3711,9 @@ void MainWindow::resizeEvent(QResizeEvent* event) {
     QMainWindow::resizeEvent(event);
     fit_toolbar();
     lay_out_schema();
+    // A notice stands where it was put, so it is put there again whenever the
+    // window it is laid over changes shape under it.
+    if (notice_) notice_->settle_again();
 }
 
 // A tool that has fallen off the end of the toolbar may as well not exist, so
@@ -3694,6 +3815,7 @@ void MainWindow::apply_appearance(ThemeId id) {
         schema_->set_theme(theme(id));
         schema_->set_notation(canvas_->notation());
     }
+    if (notice_) notice_->wear(theme(id));
     refresh_icons();
     refresh_explorer();
     // The panel's labels are written in the theme's own hues, so they are
@@ -3926,6 +4048,33 @@ bool MainWindow::save(bool choose_path) {
     refresh();
     statusBar()->showMessage("Saved " + QFileInfo(path_).fileName(), 7000);
     return true;
+}
+
+void MainWindow::show_home(bool on) {
+    if (!pages_) return;
+    // The docks and the tool bar belong to the work, not to the home screen,
+    // so they go away with it. Which ones come back is remembered rather than
+    // assumed: a panel somebody had closed must not be reopened just because
+    // they visited the home screen and left it again.
+    if (on) {
+        if (hidden_for_home_.empty())
+            for (auto* dock : findChildren<QDockWidget*>())
+                // Asked as "not explicitly hidden" rather than "visible",
+                // because at the moment the window is built nothing is
+                // visible yet -- the window itself has not been shown -- and
+                // a panel that was going to appear would otherwise be missed
+                // and left standing over the home screen.
+                if (!dock->isHidden()) { hidden_for_home_.push_back(dock); dock->hide(); }
+    } else {
+        for (const auto& dock : hidden_for_home_) if (dock) dock->show();
+        hidden_for_home_.clear();
+    }
+    if (auto* bar = findChild<QToolBar*>("modelTools")) bar->setVisible(!on);
+    pages_->setCurrentIndex(on ? 0 : 1);
+}
+
+bool MainWindow::showing_home() const {
+    return pages_ != nullptr && pages_->currentIndex() == 0;
 }
 
 void MainWindow::new_project() {
@@ -4237,6 +4386,8 @@ bool MainWindow::open_path(const QString& path) {
     }
     const auto result = editor_.replace_project(std::move(*candidate.project));
     if (!result) { show_result(result); return false; }
+    // A project is open, so the home screen has done its job.
+    show_home(false);
     // A project opened out of a picture has no project file of its own yet.
     // Leaving the picture as the save location would overwrite it with project
     // bytes and destroy the picture, so the next save asks where it should go.
@@ -4971,6 +5122,60 @@ void MainWindow::offer_schema_actions(const SchemaView::Spot& spot) {
         connect(remove, &QAction::triggered, this,
                 [this, origin = *table.origin, column] { remove_schema_column(origin, column); });
     }
+    // What colour the tables wear. The same palette the canvas offers, because
+    // a table here and the entity it came from are one element wearing one
+    // colour: colouring it on either side is the same edit, and the colour
+    // already travels both ways.
+    //
+    // Applies to everything marked, so a band drawn round a group colours the
+    // group. Where nothing is marked it applies to the table pressed.
+    std::vector<domain::ElementRef> chosen = schema_->selection();
+    if (chosen.empty() && table.origin) chosen.push_back(*table.origin);
+    if (!chosen.empty()) {
+        menu.addSeparator();
+        const auto several = chosen.size() > 1;
+        auto* colours = menu.addMenu(several ? QString("Colour %1 tables").arg(chosen.size())
+                                             : QString("Colour"));
+        colours->setObjectName("schemaColour");
+        for (const auto& [name, colour] : swatches()) {
+            auto* entry = colours->addAction(swatch_icon(colour), QString::fromLatin1(name));
+            entry->setObjectName("schemaSwatch" + QString::fromLatin1(name));
+            connect(entry, &QAction::triggered, this, [this, chosen, colour] {
+                show_result(editor_.recolour(chosen, domain::Colour{
+                    static_cast<std::uint8_t>(colour.red()),
+                    static_cast<std::uint8_t>(colour.green()),
+                    static_cast<std::uint8_t>(colour.blue())}), false);
+            });
+        }
+        colours->addSeparator();
+        auto* custom = colours->addAction("Custom colour…");
+        custom->setObjectName("schemaCustomColour");
+        connect(custom, &QAction::triggered, this, [this, chosen] {
+            // Opened on what the first of them already wears, so the dialog
+            // starts from the colour being changed rather than from nothing.
+            const auto& worn = editor_.project().colours;
+            const auto current = worn.find(chosen.front());
+            const auto initial = current == worn.end()
+                ? QColor(Qt::white)
+                : QColor(current->second.red, current->second.green, current->second.blue);
+            const auto picked = QColorDialog::getColor(initial, this, "Choose a surface colour");
+            if (!picked.isValid()) return;
+            show_result(editor_.recolour(chosen, domain::Colour{
+                static_cast<std::uint8_t>(picked.red()),
+                static_cast<std::uint8_t>(picked.green()),
+                static_cast<std::uint8_t>(picked.blue())}), false);
+        });
+        auto* plain = colours->addAction("Use theme colour");
+        plain->setObjectName("schemaClearColour");
+        // Nothing to clear where none of them has been given a colour.
+        const auto& worn = editor_.project().colours;
+        plain->setEnabled(std::any_of(chosen.begin(), chosen.end(),
+                                      [&](const domain::ElementRef& ref) {
+                                          return worn.contains(ref);
+                                      }));
+        connect(plain, &QAction::triggered, this,
+                [this, chosen] { show_result(editor_.recolour(chosen, {}), false); });
+    }
     menu.exec(spot.at);
 }
 
@@ -5253,7 +5458,19 @@ void MainWindow::refresh_export_actions() {
 
 void MainWindow::load_example() {
     if (!confirm_discard()) return;
+    // Anything that puts a project in front of somebody leaves the home
+    // screen: the home screen is for choosing what to work on, and once that
+    // is chosen it is the work they want to see.
+    show_home(false);
     application::Editor example(ids_);
+    // This diagram was laid out when a body was half the size it is now. Rather than re-typing every coordinate in it, each rectangle is
+    // taken at the scale the bodies grew by: the arrangement is kept exactly,
+    // and the list below still reads as the layout it is rather than as a
+    // column of unrelated numbers.
+    const auto at = [](double x, double y, double wide, double tall) {
+        return domain::Rect{x * diagram_scale, y * diagram_scale,
+                            wide * diagram_scale, tall * diagram_scale};
+    };
     example.rename_project("University · Students, courses and professors");
     // The diagram an introductory course draws: three entities, the three ways
     // they relate, and one of every kind of attribute -- a key, a composite
@@ -5284,53 +5501,53 @@ void MainWindow::load_example() {
         example.update_participant(relationship, *joined.participant, maximum, participation, "");
     };
 
-    const auto student = add_entity("Student", {-441, -195, 160, 80});
-    const auto course = add_entity("Course", {-441, 319, 160, 80});
-    const auto professor = add_entity("Professor", {433, 319, 160, 80});
+    const auto student = add_entity("Student", at(-441, -195, 160, 80));
+    const auto course = add_entity("Course", at(-441, 319, 160, 80));
+    const auto professor = add_entity("Professor", at(433, 319, 160, 80));
 
     // A student may enroll in any number of courses and a course may hold any
     // number of students, so the pair that resolves into its own table later.
-    const auto enrolled = add_relationship("Enrolled", {-456, 33, 190, 110});
+    const auto enrolled = add_relationship("Enrolled", at(-456, 33, 190, 110));
     join(enrolled, student, Cardinality::Many, Participation::Partial);
     join(enrolled, course, Cardinality::Many, Participation::Partial);
     // A course is taught by at most one professor, and a professor may be
     // between courses, so neither side is obliged to take part.
-    const auto teaches = add_relationship("Teaches", {-52, 304, 190, 110});
+    const auto teaches = add_relationship("Teaches", at(-52, 304, 190, 110));
     join(teaches, course, Cardinality::One, Participation::Partial);
     join(teaches, professor, Cardinality::One, Participation::Partial);
     // Mentoring is the one side that is compulsory: every professor mentors,
     // while a student need not be mentored at all.
-    const auto mentor = add_relationship("Mentor", {415, -208, 190, 110});
+    const auto mentor = add_relationship("Mentor", at(415, -208, 190, 110));
     join(mentor, student, Cardinality::Many, Participation::Partial);
     join(mentor, professor, Cardinality::One, Participation::Total);
 
     // A student is identified by an ID, named by a composite whose three parts
     // hang off it, has an age nobody stores, and may be reached on more than
     // one telephone.
-    add_attribute("ID", {-727, -180, 150, 60}, student, AttributeKind::Key);
-    const auto student_name = add_attribute("Name", {-544, -400, 150, 60}, student, AttributeKind::Composite);
-    add_attribute("First", {-805, -515, 150, 60}, student_name);
-    add_attribute("Mid", {-617, -544, 150, 60}, student_name);
-    add_attribute("Last", {-418, -542, 150, 60}, student_name);
-    add_attribute("Gender", {-715, -300, 150, 60}, student);
-    add_attribute("Birth Date", {-367, -356, 150, 60}, student);
-    add_attribute("Age", {-170, -363, 150, 60}, student, AttributeKind::Derived);
-    add_attribute("Phone", {27, -360, 150, 60}, student, AttributeKind::Multivalued);
+    add_attribute("ID", at(-727, -180, 150, 60), student, AttributeKind::Key);
+    const auto student_name = add_attribute("Name", at(-544, -400, 150, 60), student, AttributeKind::Composite);
+    add_attribute("First", at(-805, -515, 150, 60), student_name);
+    add_attribute("Mid", at(-617, -544, 150, 60), student_name);
+    add_attribute("Last", at(-418, -542, 150, 60), student_name);
+    add_attribute("Gender", at(-715, -300, 150, 60), student);
+    add_attribute("Birth Date", at(-367, -356, 150, 60), student);
+    add_attribute("Age", at(-170, -363, 150, 60), student, AttributeKind::Derived);
+    add_attribute("Phone", at(27, -360, 150, 60), student, AttributeKind::Multivalued);
 
-    add_attribute("ID", {-576, 506, 150, 60}, course, AttributeKind::Key);
-    add_attribute("Name", {-728, 387, 150, 60}, course);
-    add_attribute("Credit Hours", {-707, 263, 150, 60}, course);
+    add_attribute("ID", at(-576, 506, 150, 60), course, AttributeKind::Key);
+    add_attribute("Name", at(-728, 387, 150, 60), course);
+    add_attribute("Credit Hours", at(-707, 263, 150, 60), course);
 
-    add_attribute("ID", {277, 506, 150, 60}, professor, AttributeKind::Key);
-    add_attribute("Name", {489, 506, 150, 60}, professor);
-    add_attribute("Salary", {661, 414, 150, 60}, professor);
+    add_attribute("ID", at(277, 506, 150, 60), professor, AttributeKind::Key);
+    add_attribute("Name", at(489, 506, 150, 60), professor);
+    add_attribute("Salary", at(661, 414, 150, 60), professor);
 
     // The date belongs to the enrollment rather than to the student or to the
     // course, which is the reason a relationship may carry attributes at all.
     // Its ellipse is the one that is drawn wider than the rest, because the
     // name is longer than the others and an example should not open on a
     // label that has been cut short.
-    add_attribute("Enrollment Date", {-175, 17, 200, 60}, enrolled);
+    add_attribute("Enrollment Date", at(-175, 17, 200, 60), enrolled);
 
     show_result(editor_.replace_project(example.project()));
     path_.clear();

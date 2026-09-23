@@ -1,8 +1,16 @@
+// ERDFlow — settled work. Do not change, replace or re-style anything here to
+// suit something new you have been asked to build. If what you are building
+// genuinely contradicts what is here, stop and ask Zain, who owns this project:
+// say what you want to change, what the application will LOOK like afterwards,
+// and whether it is a gain or a loss. He decides. Fixing a real defect is not
+// covered by this — fix it and say what was wrong. Full rule: CLAUDE.md.
 #pragma once
 
 #include "diagram_view.hpp"
 #include "export_dialog.hpp"
 #include "icons.hpp"
+#include "home_page.hpp"
+#include "notice.hpp"
 #include "schema_view.hpp"
 #include "application/project_store.hpp"
 
@@ -20,6 +28,7 @@ class QAction;
 class QActionGroup;
 class QDockWidget;
 class QLabel;
+class QStackedWidget;
 class QLineEdit;
 class QComboBox;
 class QScrollArea;
@@ -43,6 +52,12 @@ public:
     bool open_path(const QString& path);
     // Applies a theme to the window and its canvas, and remembers it.
     void set_theme(ThemeId id);
+    // Which of the two pages is in front. The home screen is where the
+    // application starts; the workspace is where the work is. Public because
+    // starting a project moves between them, and because a test has no other
+    // way to ask which one somebody is looking at.
+    void show_home(bool on);
+    [[nodiscard]] bool showing_home() const;
     // Shows a theme without choosing it, so one can be judged on the window
     // itself rather than on its name. Leaving the menu puts back the chosen one.
     void preview_theme(ThemeId id);
@@ -220,6 +235,19 @@ private:
     QLabel* count_label_ = nullptr;
     QLabel* zoom_label_ = nullptr;
     QLabel* readiness_label_ = nullptr;
+    // A remark laid over the work when something goes wrong under the hand.
+    // The status bar keeps the record; this is for the moment itself, when a
+    // line along the bottom of the window is too far from where the person is
+    // looking to be read at all.
+    Notice* notice_ = nullptr;
+    // The screen the application opens on, and the workspace behind it. Both
+    // exist from the start; which one is in front is all that changes, so
+    // nothing has to be built or torn down when somebody moves between them.
+    HomePage* home_ = nullptr;
+    QStackedWidget* pages_ = nullptr;
+    // The panels that were open when the home screen came forward, so exactly
+    // those come back and no others.
+    std::vector<QPointer<QDockWidget>> hidden_for_home_;
     QAction* undo_ = nullptr;
     QAction* redo_ = nullptr;
     QAction* duplicate_ = nullptr;
