@@ -667,6 +667,25 @@ their own and a history of their own — is still a later and separate thing.
   moved around its table's outline or pulled off it and left hanging, which is
   reported and not refused. A line always keeps enough straight length at each
   end for its cardinality symbols.
+- **Several tables are gathered and coloured together.** A band drawn from
+  the empty canvas takes every table it touches — touches rather than
+  swallows, since a band drawn across a row of tables is meant to take them
+  and asking for every edge to be inside would make a wide table almost
+  impossible to catch. Holding Shift or Control and pressing a table adds it
+  or takes it out, so a group can be gathered one at a time; held, a press
+  never picks the table up, because gathering and moving are different acts.
+  Pressing inside a group that has already been gathered keeps the group,
+  which is what makes a selection usable. One gathered behaves as it always
+  did — ringed, with what it is joined to, and the rest faded; several means
+  exactly those, so nothing is drawn in with them.
+
+  They are coloured from the row's own menu, out of the same palette the
+  canvas offers, because a table here and the entity it came from are one
+  element wearing one colour: it is the same edit either way, and the colour
+  already travelled both ways. `swatches()` and `swatch_icon()` moved out of
+  the canvas's own file to be shared rather than copied, since two palettes
+  would drift apart. Applies to everything gathered, or to the table pressed
+  where nothing is.
 - **Looking at it**: pressing a table rings it and everything it is joined to
   and fades the rest; chips narrow by where a table came from; a search of its
   own picks out names; headers say what each table came from.

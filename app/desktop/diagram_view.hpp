@@ -13,6 +13,7 @@
 #include <QPixmap>
 #include <functional>
 #include <memory>
+#include <array>
 #include <optional>
 
 class QMenu;
@@ -31,6 +32,13 @@ enum class Tool { Select, Entity, Attribute, Relationship, Specialization, Gener
 // participation supplies the minimum (0 or 1) and cardinality the maximum
 // (1 or M), so every notation reads the same two values off each participant.
 enum class Notation { Chen, MinMax, CrowsFoot, Bachman };
+
+// The surface colours a hand may put on an element, and one of them drawn as
+// an icon for a menu. Given out rather than kept to the canvas: the Relational
+// Schema colours the same elements, and a table there and the entity it came
+// from must be offered the same colours to wear.
+[[nodiscard]] const std::array<std::pair<const char*, QColor>, 10>& swatches();
+[[nodiscard]] QIcon swatch_icon(const QColor& colour);
 
 // How connectors are drawn between elements. Elbow breaks a line at right
 // angles, which is how an ERD is drawn by hand and the only shape that reads

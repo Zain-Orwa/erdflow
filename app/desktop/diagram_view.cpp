@@ -98,10 +98,16 @@ void draw_comment_badge(QPainter* painter, const QPointF& corner, const QColor& 
 }
 
 
+} // namespace
+
 // The palette offered on the canvas. These are surface colours rather than ink,
 // so each is light enough to write on and distinct from its neighbours at the
 // size an element is actually drawn. The names are what the menu reads out, so
 // they say what the eye sees rather than naming a hex value.
+//
+// Shared with the Relational Schema rather than copied into it: a table there
+// and the entity it came from are one element wearing one colour, so they must
+// be offered one set of colours to wear. Two palettes would drift apart.
 const std::array<std::pair<const char*, QColor>, 10>& swatches() {
     static const std::array<std::pair<const char*, QColor>, 10> palette{{
         {"Butter", QColor(0xFF, 0xE0, 0x8A)}, {"Apricot", QColor(0xFF, 0xC2, 0x8A)},
@@ -126,6 +132,8 @@ QIcon swatch_icon(const QColor& colour) {
     painter.drawEllipse(QRectF(1.5, 1.5, 13, 13));
     return QIcon(pixmap);
 }
+
+namespace {
 
 // The shape a new link is given when its ends are pinned where the user
 // clicked. Either end may be left to route itself.

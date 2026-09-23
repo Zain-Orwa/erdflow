@@ -623,11 +623,14 @@ void SchemaView::refresh() {
         for (const auto& column : table.columns)
             if (column.link) present.insert(*column.link);
     if (hovered_ && !present.contains(*hovered_)) hovered_.reset();
-    if (selected_ && std::none_of(preview_.tables.begin(), preview_.tables.end(),
-                                  [&](const domain::PreviewTable& table) {
-                                      return table.origin && *table.origin == *selected_;
-                                  }))
-        selected_.reset();
+    // Anything marked that the model no longer has is forgotten, rather than
+    // left marked and unfindable.
+    std::erase_if(selected_, [this](const domain::ElementRef& ref) {
+        return std::none_of(preview_.tables.begin(), preview_.tables.end(),
+                            [&](const domain::PreviewTable& table) {
+                                return table.origin && *table.origin == ref;
+                            });
+    });
     shaping_.reset();
     arrange();
     reroute();
@@ -863,7 +866,7 @@ void SchemaView::set_looking_for(const QString& looking_for) {
     looking_for_ = wanted;
     // Looking for something is a broader question than asking about one
     // table, so it puts down whatever was being asked about.
-    if (!looking_for_.isEmpty()) selected_.reset();
+    if (!looking_for_.isEmpty()) selected_.clear();
     update();
     if (chose) chose();
 }
@@ -876,10 +879,27 @@ void SchemaView::set_answering(std::optional<Answering> which, bool size) {
 }
 
 void SchemaView::select(std::optional<domain::ElementRef> table) {
-    if (selected_ == table) return;
-    selected_ = table;
+    std::vector<domain::ElementRef> wanted;
+    if (table) wanted.push_back(*table);
+    if (selected_ == wanted) return;
+    selected_ = std::move(wanted);
     update();
     if (chose) chose();
+}
+
+void SchemaView::toggle_mark(const domain::ElementRef& table) {
+    const auto found = std::find(selected_.begin(), selected_.end(), table);
+    if (found != selected_.end()) selected_.erase(found);
+    else selected_.push_back(table);
+    update();
+    if (chose) chose();
+}
+
+// Whether one table is among those marked. Asked often enough, and in enough
+// places, to be worth asking one way.
+bool SchemaView::is_marked(const domain::PreviewTable& table) const {
+    return table.origin
+        && std::find(selected_.begin(), selected_.end(), *table.origin) != selected_.end();
 }
 
 // Which tables are being pointed out. A selection wins over the narrowing,
@@ -887,9 +907,10 @@ void SchemaView::select(std::optional<domain::ElementRef> table) {
 // about a kind of table, and answering the general one over the top of it
 // would throw away what was just asked.
 std::optional<std::size_t> SchemaView::selected_table() const {
-    if (!selected_) return std::nullopt;
+    const auto one = selected();
+    if (!one) return std::nullopt;
     for (std::size_t i = 0; i < preview_.tables.size(); ++i)
-        if (preview_.tables[i].origin && *preview_.tables[i].origin == *selected_) return i;
+        if (preview_.tables[i].origin && *preview_.tables[i].origin == *one) return i;
     return std::nullopt;
 }
 
@@ -909,10 +930,20 @@ std::vector<bool> SchemaView::lit_tables() const {
         }
         return lit;
     }
-    if (selected_) {
+    // Several marked together means exactly those: a band was drawn round them
+    // or they were pressed one by one, and neither says anything about what
+    // they are joined to. One marked is the older question -- what does this
+    // one touch -- and still answers it.
+    if (selected_.size() > 1) {
+        lit.assign(preview_.tables.size(), false);
+        for (std::size_t t = 0; t < preview_.tables.size(); ++t)
+            if (is_marked(preview_.tables[t])) lit[t] = true;
+        return lit;
+    }
+    if (const auto one = selected()) {
         const auto here = std::find_if(preview_.tables.begin(), preview_.tables.end(),
                                        [&](const domain::PreviewTable& table) {
-                                           return table.origin && *table.origin == *selected_;
+                                           return table.origin && *table.origin == *one;
                                        });
         if (here != preview_.tables.end()) {
             const auto which = static_cast<std::size_t>(std::distance(preview_.tables.begin(), here));
@@ -1482,15 +1513,30 @@ void SchemaView::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (const auto found = table_at(event->position())) {
+        const auto& table = preview_.tables[*found];
+        // Held down, a press adds the table to what is marked or takes it out
+        // again, so several can be gathered one at a time. It does not pick
+        // the table up: gathering and moving are different acts, and a hand
+        // adding a fourth table to three should not drag it by mistake.
+        if (table.origin && (event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier))) {
+            toggle_mark(*table.origin);
+            return;
+        }
+        // Pressing inside a group that has already been gathered keeps the
+        // group: it is about to be acted on, and taking it apart because it
+        // was pressed would make a selection impossible to use.
         dragging_ = *found;
         grab_offset_ = event->position() - placed_[*found].box.topLeft();
         setCursor(Qt::ClosedHandCursor);
-        select(preview_.tables[*found].origin);
+        if (!is_marked(table)) select(table.origin);
         return;
     }
     // Pressing the empty canvas asks about nothing, which puts the whole
-    // schema back.
-    select(std::nullopt);
+    // schema back -- and holding it draws a band round whatever it is taken
+    // across, which is the other way of gathering several.
+    band_from_ = event->position();
+    band_.reset();
+    if (!(event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier))) select(std::nullopt);
     QWidget::mousePressEvent(event);
 }
 
@@ -1499,6 +1545,21 @@ void SchemaView::mouseMoveEvent(QMouseEvent* event) {
     // something is being dragged: a table under the pointer in the middle of a
     // gesture is not a table being considered.
     pointer_ = event->position();
+    // A band drawn from the empty canvas, growing under the hand. Nothing is
+    // marked while it grows: what it has caught is settled when it is let go,
+    // so a band dragged across the schema and back again marks what it ends
+    // on rather than everything it passed over.
+    if ((event->buttons() & Qt::LeftButton) && !shaping_ && !dragging_ && !resizing_) {
+        const auto travelled = std::hypot(event->position().x() - band_from_.x(),
+                                          event->position().y() - band_from_.y());
+        // Below a few pixels nothing is drawn, so a click on the canvas that
+        // shifts a little is still a click rather than a band of two pixels.
+        if (band_ || travelled > shaping_travel) {
+            band_ = QRectF(band_from_, event->position()).normalized();
+            update();
+            return;
+        }
+    }
     if (!shaping_ && !(event->buttons() & Qt::LeftButton)) {
         auto over = table_at(event->position());
         // The slot is under the table and outside it, so being on the slot is
@@ -1581,6 +1642,25 @@ void SchemaView::mouseMoveEvent(QMouseEvent* event) {
 }
 
 void SchemaView::mouseReleaseEvent(QMouseEvent* event) {
+    // What the band caught. A table counts as caught when the band touches it
+    // at all rather than when it swallows it whole: a band drawn across a row
+    // of tables is meant to take them, and asking for every edge to be inside
+    // would make a wide table almost impossible to catch.
+    if (band_) {
+        const auto caught = *band_;
+        band_.reset();
+        const bool adding = (event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier)) != 0;
+        if (!adding) selected_.clear();
+        for (std::size_t t = 0; t < placed_.size() && t < preview_.tables.size(); ++t) {
+            const auto& table = preview_.tables[t];
+            if (!table.origin || !placed_[t].box.intersects(caught)) continue;
+            if (std::find(selected_.begin(), selected_.end(), *table.origin) == selected_.end())
+                selected_.push_back(*table.origin);
+        }
+        update();
+        if (chose) chose();
+        return;
+    }
     dragging_.reset();
     resizing_.reset();
     // The route a push leaves behind may hold a corner that is no longer one --
@@ -2517,7 +2597,7 @@ void SchemaView::paintEvent(QPaintEvent*) {
         painter.fillRect(QRectF(box.left() + 1, box.top() + header_height - 4, box.width() - 2, 4), surface);
         // The table being asked about is outlined, so which one the schema is
         // answering for is never in doubt.
-        if (selected_ && table.origin && *table.origin == *selected_) {
+        if (is_marked(table)) {
             painter.setPen(QPen(theme_->text, 2.0));
             painter.setBrush(Qt::NoBrush);
             painter.drawRoundedRect(box.adjusted(-2, -2, 2, 2), 4, 4);
@@ -2710,12 +2790,12 @@ void SchemaView::paintEvent(QPaintEvent*) {
             // what a key points at while its table is the one being asked
             // about, and otherwise the type.
             const bool showing_target =
-                selected_ && table.origin && *table.origin == *selected_ && column.references
+                selected() && is_marked(table) && column.references
                       && *column.references < preview_.tables.size()
                       && column.references_column < preview_.tables[*column.references].columns.size();
             const auto written = column.ignored
                 ? QString("ignored")
-                : selected_ && table.origin && *table.origin == *selected_ && column.references
+                : selected() && is_marked(table) && column.references
                       && *column.references < preview_.tables.size()
                       && column.references_column < preview_.tables[*column.references].columns.size()
                 ? QString("→ %1.%2")
@@ -2962,6 +3042,11 @@ void SchemaView::paintEvent(QPaintEvent*) {
     painter.setFont(mono);
     for (const auto& routed : routes_) draw_ends(routed);
 
+    // The band goes over everything: it is the thing being done, not part of
+    // what is being looked at. Before the hovered line's grips, which give up
+    // early, so a band is drawn whether or not a line happens to be hovered.
+    draw_band(painter);
+
     // The line under the pointer shows a round grip at each end, which is what
     // moves where the line meets its table. Its runs carry no marks: a run is
     // taken hold of anywhere along it, and the cursor says which way it goes.
@@ -2980,6 +3065,21 @@ void SchemaView::paintEvent(QPaintEvent*) {
     };
     end_grip(found->from, found->from_loose);
     end_grip(found->to, found->to_loose);
+}
+
+// The band drawn round tables while the hand is gathering them. Laid over
+// everything, because it is the thing being done rather than part of what is
+// being looked at. Drawn in the theme's accent -- the colour the rest of the
+// application uses for what is chosen -- filled faintly so the tables under it
+// can still be seen being caught.
+void SchemaView::draw_band(QPainter& painter) const {
+    if (!band_) return;
+    auto wash = theme_->accent;
+    wash.setAlphaF(0.14f);
+    painter.setBrush(QBrush(wash));
+    painter.setPen(QPen(theme_->accent, 1.0, Qt::DashLine));
+    painter.drawRect(*band_);
+    painter.setBrush(Qt::NoBrush);
 }
 
 } // namespace erdflow::desktop

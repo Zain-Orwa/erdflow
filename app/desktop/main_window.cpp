@@ -45,6 +45,7 @@
 #include <QScreen>
 #include <QMenuBar>
 #include <QMenu>
+#include <QColorDialog>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPaintEvent>
@@ -4994,6 +4995,60 @@ void MainWindow::offer_schema_actions(const SchemaView::Spot& spot) {
                 : "The conversion made this column. It is not the model's to remove.");
         connect(remove, &QAction::triggered, this,
                 [this, origin = *table.origin, column] { remove_schema_column(origin, column); });
+    }
+    // What colour the tables wear. The same palette the canvas offers, because
+    // a table here and the entity it came from are one element wearing one
+    // colour: colouring it on either side is the same edit, and the colour
+    // already travels both ways.
+    //
+    // Applies to everything marked, so a band drawn round a group colours the
+    // group. Where nothing is marked it applies to the table pressed.
+    std::vector<domain::ElementRef> chosen = schema_->selection();
+    if (chosen.empty() && table.origin) chosen.push_back(*table.origin);
+    if (!chosen.empty()) {
+        menu.addSeparator();
+        const auto several = chosen.size() > 1;
+        auto* colours = menu.addMenu(several ? QString("Colour %1 tables").arg(chosen.size())
+                                             : QString("Colour"));
+        colours->setObjectName("schemaColour");
+        for (const auto& [name, colour] : swatches()) {
+            auto* entry = colours->addAction(swatch_icon(colour), QString::fromLatin1(name));
+            entry->setObjectName("schemaSwatch" + QString::fromLatin1(name));
+            connect(entry, &QAction::triggered, this, [this, chosen, colour] {
+                show_result(editor_.recolour(chosen, domain::Colour{
+                    static_cast<std::uint8_t>(colour.red()),
+                    static_cast<std::uint8_t>(colour.green()),
+                    static_cast<std::uint8_t>(colour.blue())}), false);
+            });
+        }
+        colours->addSeparator();
+        auto* custom = colours->addAction("Custom colour…");
+        custom->setObjectName("schemaCustomColour");
+        connect(custom, &QAction::triggered, this, [this, chosen] {
+            // Opened on what the first of them already wears, so the dialog
+            // starts from the colour being changed rather than from nothing.
+            const auto& worn = editor_.project().colours;
+            const auto current = worn.find(chosen.front());
+            const auto initial = current == worn.end()
+                ? QColor(Qt::white)
+                : QColor(current->second.red, current->second.green, current->second.blue);
+            const auto picked = QColorDialog::getColor(initial, this, "Choose a surface colour");
+            if (!picked.isValid()) return;
+            show_result(editor_.recolour(chosen, domain::Colour{
+                static_cast<std::uint8_t>(picked.red()),
+                static_cast<std::uint8_t>(picked.green()),
+                static_cast<std::uint8_t>(picked.blue())}), false);
+        });
+        auto* plain = colours->addAction("Use theme colour");
+        plain->setObjectName("schemaClearColour");
+        // Nothing to clear where none of them has been given a colour.
+        const auto& worn = editor_.project().colours;
+        plain->setEnabled(std::any_of(chosen.begin(), chosen.end(),
+                                      [&](const domain::ElementRef& ref) {
+                                          return worn.contains(ref);
+                                      }));
+        connect(plain, &QAction::triggered, this,
+                [this, chosen] { show_result(editor_.recolour(chosen, {}), false); });
     }
     menu.exec(spot.at);
 }

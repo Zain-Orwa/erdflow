@@ -110,7 +110,18 @@ public:
     // joined to and fades the rest, because the question a reader has in front
     // of a schema is almost always "what does this one touch".
     void select(std::optional<domain::ElementRef> table);
-    [[nodiscard]] std::optional<domain::ElementRef> selected() const { return selected_; }
+    // Add one to what is marked, or take it out again. What holding a
+    // modifier and pressing a table does.
+    void toggle_mark(const domain::ElementRef& table);
+    // The one table being asked about, where exactly one is. Several tables
+    // marked together is a different question -- "these ones" rather than
+    // "this one and what it is joined to" -- so it answers nothing here.
+    [[nodiscard]] std::optional<domain::ElementRef> selected() const {
+        return selected_.size() == 1 ? std::optional{selected_.front()} : std::nullopt;
+    }
+    // Everything marked, in the order it was marked, so that whatever acts on
+    // a selection can open on what the first of them already wears.
+    [[nodiscard]] const std::vector<domain::ElementRef>& selection() const { return selected_; }
     // Which table that is, by its place in the preview. The lines belonging
     // to it are matched on this, so it is part of what the selection means
     // rather than an internal convenience.
@@ -506,6 +517,8 @@ private:
         double type = 0;
         double rules = 0;
     };
+    [[nodiscard]] bool is_marked(const domain::PreviewTable& table) const;
+    void draw_band(QPainter& painter) const;
     [[nodiscard]] Columns columns_of(const domain::PreviewTable& table) const;
     [[nodiscard]] double natural_width(const domain::PreviewTable& table) const;
     // What a column's type and size are called where they are drawn.
@@ -539,7 +552,16 @@ private:
     SchemaRouting routing_ = SchemaRouting::AroundTables;
     bool lines_give_way_ = false;
     bool tables_resizable_ = true;
-    std::optional<domain::ElementRef> selected_;
+    // What is marked. One is the ordinary case and behaves as it always did:
+    // the table is ringed, what it is joined to is ringed with it, and the
+    // rest of the schema fades. Several is a deliberate act -- a band drawn
+    // round them, or held down and pressed one by one -- and means exactly
+    // those, so nothing is drawn in with them.
+    std::vector<domain::ElementRef> selected_;
+    // The band being drawn round tables, while one is being drawn. Kept in the
+    // view's own coordinates, like everything else the hand is doing.
+    std::optional<QRectF> band_;
+    QPointF band_from_;
     std::optional<Answering> answering_;
     bool answering_size_ = false;
     Notation notation_ = Notation::CrowsFoot;

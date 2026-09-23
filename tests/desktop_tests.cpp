@@ -3077,6 +3077,83 @@ int main(int argc, char** argv) {
                 }
             }
 
+            // Several tables are gathered by drawing a band round them, and
+            // coloured together. The colour goes on the element itself, so a
+            // table coloured here and the entity it came from are one thing
+            // wearing one colour.
+            {
+                const auto boxes = schema->table_boxes();
+                require(boxes.size() >= 2, "The example has tables to gather");
+                const auto drag = [&](QEvent::Type kind, QPointF at, Qt::MouseButton button,
+                                      Qt::MouseButtons held) {
+                    QMouseEvent event(kind, at, schema->mapToGlobal(at.toPoint()), button, held,
+                                      Qt::NoModifier);
+                    QApplication::sendEvent(schema, &event);
+                };
+                const QPointF from(boxes[0].left() - 20, boxes[0].top() - 14);
+                const QPointF to(boxes[1].right() + 10, boxes[1].bottom() + 6);
+                drag(QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+                drag(QEvent::MouseMove, QPointF((from.x() + to.x()) / 2, (from.y() + to.y()) / 2),
+                     Qt::NoButton, Qt::LeftButton);
+                settle();
+                drag(QEvent::MouseMove, to, Qt::NoButton, Qt::LeftButton);
+                drag(QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+                settle();
+                require(schema->selection().size() >= 2,
+                        "A band drawn across tables gathers every one it touches");
+                require(!schema->selected().has_value(),
+                        "Several gathered is a different question from one asked about");
+                const auto gathered = schema->selection();
+
+                // Coloured as one edit, and the colour is on the elements the
+                // diagram draws rather than on anything the schema keeps.
+                require(editor.recolour(gathered, domain::Colour{0x9A, 0xDC, 0xFF}).ok,
+                        "The gathered tables are coloured together");
+                schema->refresh();
+                settle();
+                for (const auto& ref : gathered) {
+                    const auto worn = window.editor().project().colours.find(ref);
+                    require(worn != window.editor().project().colours.end(),
+                            "Each of them now wears a colour");
+                    require(worn->second.blue == 0xFF, "And it is the one that was chosen");
+                }
+                child<QAction>(window, "undoCommand")->trigger();
+                settle();
+                for (const auto& ref : gathered)
+                    require(!window.editor().project().colours.contains(ref),
+                            "And one undo takes the colour off all of them");
+
+                // Pressing the bare canvas puts the whole schema back.
+                const QPointF nowhere(boxes[0].left(), boxes.back().bottom() + 400);
+                drag(QEvent::MouseButtonPress, nowhere, Qt::LeftButton, Qt::LeftButton);
+                drag(QEvent::MouseButtonRelease, nowhere, Qt::LeftButton, Qt::NoButton);
+                settle();
+                require(schema->selection().empty(), "Pressing the bare canvas gathers nothing");
+            }
+
+            // An attribute is pulled about by its own edges and corners, as an
+            // entity is. A default is a starting size, not a ruling.
+            {
+                const auto named = std::find_if(
+                    window.editor().project().attributes.begin(),
+                    window.editor().project().attributes.end(),
+                    [](const auto& entry) { return entry.second.name == "Credit Hours"; });
+                require(named != window.editor().project().attributes.end(),
+                        "The example has an attribute to pull about");
+                const domain::ElementRef ref{named->first};
+                const auto before = window.editor().project().layout.at(ref);
+                auto wider = before;
+                wider.width = before.width + 90;
+                require(editor.move({{ref, wider}}).ok, "An attribute takes a size given to it");
+                settle();
+                require(window.editor().project().layout.at(ref).width > before.width + 80,
+                        "And keeps it");
+                child<QAction>(window, "undoCommand")->trigger();
+                settle();
+                require(std::abs(window.editor().project().layout.at(ref).width - before.width) < 0.01,
+                        "And it undoes like any other edit");
+            }
+
             // A search of the schema, which is not the diagram's search: it
             // picks out the tables and columns whose names carry the words.
             auto* looking_at_schema = child<QLineEdit>(window, "schemaSearch");
