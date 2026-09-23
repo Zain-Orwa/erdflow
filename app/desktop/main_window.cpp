@@ -56,6 +56,7 @@
 #include <QScopeGuard>
 #include <QScrollArea>
 #include <QSettings>
+#include <QStackedWidget>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QStandardItemModel>
@@ -965,6 +966,9 @@ MainWindow::MainWindow(application::Editor& editor, application::ProjectStore& s
     canvas_->on_zoom = [this](double factor) {
         zoom_label_->setText(QString::number(qRound(factor * 100)) + "%");
     };
+    // The application opens on the home screen, with the work's own
+    // furniture put away behind it until somebody chooses something to do.
+    show_home(true);
     refresh();
 }
 
@@ -1749,7 +1753,53 @@ void MainWindow::build_shell() {
     instructions->setObjectName("canvasInstructions");
     instructions->setContentsMargins(18, 10, 18, 10);
     layout->addWidget(instructions);
-    setCentralWidget(workspace);
+    // The home screen and the workspace both exist from the start, stacked,
+    // so moving between them is a change of which is in front rather than a
+    // teardown and a rebuild.
+    home_ = new HomePage(this);
+    home_->open_project = [this] { show_home(false); open_dialog(); };
+    home_->new_project = [this] { show_home(false); new_project(); };
+    home_->open_example = [this] { show_home(false); load_example(); };
+    home_->leave = [this] { show_home(false); };
+    // The platform's own folder chooser, opened by the window rather than by
+    // the page, so the page itself never stops and waits for anybody.
+    home_->ask_where = [this](const QString& start) {
+        return QFileDialog::getExistingDirectory(this, "Where should the project live?", start);
+    };
+    // Pressing Create takes the route that is chosen. A route that cannot yet
+    // be taken is never chosen, so there is no case here for one that leads
+    // nowhere.
+    home_->route_chosen = [this](StartRoute route) {
+        switch (route) {
+        case StartRoute::Conceptual:
+            show_home(false);
+            new_project();
+            if (home_ && home_->details() && !home_->details()->project_name().isEmpty())
+                show_result(editor_.rename_project(home_->details()->project_name().toStdString()),
+                            false);
+            return;
+        case StartRoute::Template:
+            // Templates are not built; the bundled example is the one
+            // ready-made project there is, so that is what this opens.
+            load_example();
+            return;
+        case StartRoute::Import:
+            show_home(false);
+            open_dialog();
+            return;
+        case StartRoute::RelationalDesign:
+        case StartRoute::Sql:
+            // Neither route is enabled, so neither can be chosen. Named here
+            // so that enabling one later is a compiler error until somebody
+            // says what it should do.
+            return;
+        }
+    };
+    pages_ = new QStackedWidget(this);
+    pages_->setObjectName("pages");
+    pages_->addWidget(home_);
+    pages_->addWidget(workspace);
+    setCentralWidget(pages_);
 
     auto* explorer_dock = new QDockWidget("Explorer", this);
     explorer_dock->setObjectName("explorerDock");
@@ -2023,6 +2073,53 @@ void MainWindow::build_actions() {
     // Named like the window's other menus, so it can be found by name.
     edit->setObjectName("editMenu");
     menuBar()->insertMenu(findChild<QMenu*>("viewMenu")->menuAction(), edit);
+
+    // Home, between File and Edit: where somebody goes to start something
+    // rather than to do something to what is already open. Edit keeps Undo,
+    // Redo and the rest, which is where anybody would look for them.
+    auto* home_menu = new QMenu("&Home", this);
+    home_menu->setObjectName("homeMenu");
+    menuBar()->insertMenu(edit->menuAction(), home_menu);
+    auto* go_home = home_menu->addAction("Home", QKeySequence("Ctrl+Shift+H"),
+                                         this, [this] { show_home(true); });
+    go_home->setObjectName("goHome");
+    go_home->setToolTip("The screen ERDFlow opens on, where a project is started or found.");
+    home_menu->addSeparator();
+    home_menu->addAction(findChild<QAction*>("newProject"));
+    home_menu->addAction(findChild<QAction*>("openProject"));
+    home_menu->addSeparator();
+    auto* examples = home_menu->addAction("Open example", this, [this] { load_example(); });
+    examples->setObjectName("homeExamples");
+    // Recent and Templates are named by the home screen and are not built, so
+    // they are not offered here either: a menu entry that does nothing is
+    // worse than one that is missing.
+
+    // Design: what is done to the model as a whole rather than to one thing in
+    // it. Arrange and Appearance already exist on the schema's own header; the
+    // menu is where they are reachable from the keyboard and from a workspace
+    // that has no header of its own.
+    auto* design_menu = new QMenu("&Design", this);
+    design_menu->setObjectName("designMenu");
+    menuBar()->insertMenu(findChild<QMenu*>("viewMenu")->menuAction(), design_menu);
+    // File · Home · Edit · Insert · Design · View · Help. Insert is built
+    // later than this and lands ahead of Design, so Design is moved behind it
+    // once both are there.
+    if (auto* insert_menu = findChild<QMenu*>("insertMenu")) {
+        menuBar()->removeAction(design_menu->menuAction());
+        const auto& order = menuBar()->actions();
+        const auto at = std::find(order.begin(), order.end(), insert_menu->menuAction());
+        menuBar()->insertMenu(at + 1 == order.end() ? nullptr : *(at + 1),
+                              design_menu);
+    }
+    auto* to_schema = design_menu->addAction("Relational Design", QKeySequence("Ctrl+R"),
+                                             this, [this] { show_schema(true); });
+    to_schema->setObjectName("designRelational");
+    design_menu->addSeparator();
+    auto* tidy = design_menu->addAction("Arrange the relational design", this, [this] {
+        if (schema_) schema_->tidy();
+    });
+    tidy->setObjectName("designArrange");
+    tidy->setToolTip("Lay the tables out again from scratch, undoing any arrangement by hand.");
     undo_ = edit->addAction("Undo", QKeySequence::Undo, this, [this] {
         // A remark never outlives the thing it remarks on: taking back the
         // misplaced end takes back what was said about it, rather than leaving
@@ -3953,6 +4050,33 @@ bool MainWindow::save(bool choose_path) {
     return true;
 }
 
+void MainWindow::show_home(bool on) {
+    if (!pages_) return;
+    // The docks and the tool bar belong to the work, not to the home screen,
+    // so they go away with it. Which ones come back is remembered rather than
+    // assumed: a panel somebody had closed must not be reopened just because
+    // they visited the home screen and left it again.
+    if (on) {
+        if (hidden_for_home_.empty())
+            for (auto* dock : findChildren<QDockWidget*>())
+                // Asked as "not explicitly hidden" rather than "visible",
+                // because at the moment the window is built nothing is
+                // visible yet -- the window itself has not been shown -- and
+                // a panel that was going to appear would otherwise be missed
+                // and left standing over the home screen.
+                if (!dock->isHidden()) { hidden_for_home_.push_back(dock); dock->hide(); }
+    } else {
+        for (const auto& dock : hidden_for_home_) if (dock) dock->show();
+        hidden_for_home_.clear();
+    }
+    if (auto* bar = findChild<QToolBar*>("modelTools")) bar->setVisible(!on);
+    pages_->setCurrentIndex(on ? 0 : 1);
+}
+
+bool MainWindow::showing_home() const {
+    return pages_ != nullptr && pages_->currentIndex() == 0;
+}
+
 void MainWindow::new_project() {
     if (!confirm_discard()) return;
     editor_.new_project();
@@ -4262,6 +4386,8 @@ bool MainWindow::open_path(const QString& path) {
     }
     const auto result = editor_.replace_project(std::move(*candidate.project));
     if (!result) { show_result(result); return false; }
+    // A project is open, so the home screen has done its job.
+    show_home(false);
     // A project opened out of a picture has no project file of its own yet.
     // Leaving the picture as the save location would overwrite it with project
     // bytes and destroy the picture, so the next save asks where it should go.
@@ -5332,6 +5458,10 @@ void MainWindow::refresh_export_actions() {
 
 void MainWindow::load_example() {
     if (!confirm_discard()) return;
+    // Anything that puts a project in front of somebody leaves the home
+    // screen: the home screen is for choosing what to work on, and once that
+    // is chosen it is the work they want to see.
+    show_home(false);
     application::Editor example(ids_);
     // This diagram was laid out when a body was half the size it is now. Rather than re-typing every coordinate in it, each rectangle is
     // taken at the scale the bodies grew by: the arrangement is kept exactly,

@@ -7,6 +7,9 @@
 #include "app/desktop/icons.hpp"
 #include "app/desktop/symbols.hpp"
 #include "app/desktop/export_dialog.hpp"
+#include "app/desktop/home_page.hpp"
+#include "app/desktop/start_route_card.hpp"
+#include "app/desktop/welcome_flow_illustration.hpp"
 #include "app/desktop/main_window.hpp"
 #include "app/desktop/notice.hpp"
 #include "infrastructure/project_store.hpp"
@@ -126,6 +129,261 @@ int main(int argc, char** argv) {
         window.activateWindow();
         settle();
         require(window.editor().project().entities.empty(), "New window is an empty project");
+
+        // The application opens on the home screen, with the work's own
+        // furniture put away behind it.
+        {
+            require(window.showing_home(), "ERDFlow opens on the home screen");
+            auto* home = static_cast<desktop::HomePage*>(window.findChild<QWidget*>("homePage"));
+            require(home != nullptr, "Which is a page of its own");
+            require(home->isVisible(), "And is the page in front");
+            // The nine places it can send somebody, in the order the
+            // specification fixes.
+            const QStringList wanted{"Home", "New Project", "Open Project", "Recent",
+                                     "Examples", "Templates", "Import", "Settings", "Help"};
+            require(home->sidebar_labels() == wanted,
+                    "The sidebar offers exactly the nine named places, in order");
+            require(home->chosen_row() == 0, "And opens on Home");
+            require(window.findChild<QWidget*>("homeLearningPanel") != nullptr,
+                    "The learning panel is present");
+            require(window.findChild<QWidget*>("homeCentre") != nullptr,
+                    "And the centre it sits beside");
+            auto* tools = window.findChild<QToolBar*>("modelTools");
+            require(tools != nullptr && !tools->isVisible(),
+                    "The model tools belong to the work, so they wait behind it");
+            // A panel somebody had closed must not be reopened merely because
+            // they passed through the home screen.
+            auto* checks = child<QDockWidget>(window, "validationDock");
+            require(!checks->isVisible(), "The findings were closed and stay closed");
+            window.show_home(false);
+            settle();
+            require(!window.showing_home(), "Leaving it puts the work in front");
+            require(!checks->isVisible(), "And still does not reopen what was closed");
+            require(tools->isVisible(), "The model tools come back with the work");
+            window.show_home(true);
+            settle();
+            require(window.showing_home(), "And it can be returned to");
+            window.show_home(true);
+            settle();
+
+            // The five ways to start, in the order the specification fixes,
+            // with the copy it fixes.
+            const auto cards = home->cards();
+            require(cards.size() == 5, "Five ways to start, no more and no fewer");
+            const QStringList order{"startRouteConceptual", "startRouteRelational",
+                                    "startRouteSql", "startRouteTemplate", "startRouteImport"};
+            for (int i = 0; i < order.size(); ++i)
+                require(cards[static_cast<std::size_t>(i)]->objectName() == order[i],
+                        "The cards are in the order the specification fixes");
+            require(cards[0]->accessibleName() == "Conceptual Model First",
+                    "And carry their exact titles");
+            require(cards[4]->accessibleDescription()
+                        == "Import an existing project, model, SQL file or database source.",
+                    "And their exact bodies");
+
+            // A card is a control, not a painted rectangle: it can be reached
+            // by keyboard and read out by the platform.
+            for (auto* card : cards)
+                require(card->focusPolicy() == Qt::StrongFocus, "Every card takes focus");
+
+            // Relational Design First is shown and deliberately not enabled,
+            // because the route behind it is not built. It keeps its place in
+            // the row rather than being left out.
+            require(!cards[1]->isEnabled(), "Relational Design First is not yet enabled");
+            require(cards[1]->isVisible(), "But it is shown, in its own place");
+            require(!cards[1]->toolTip().isEmpty(), "And says why it cannot be taken");
+            require(cards[0]->isEnabled() && cards[3]->isEnabled() && cards[4]->isEnabled(),
+                    "The routes that can be taken are enabled");
+
+            // Choosing one moves the choice, and only one is ever chosen.
+            require(cards[0]->isChecked(), "Conceptual is chosen to begin with");
+            desktop::StartRoute heard = desktop::StartRoute::Conceptual;
+            bool told = false;
+            // Borrowed, and given back: the window's own routing is what takes
+            // somebody to a workspace, and a later case depends on it.
+            home->route_selected = [&](desktop::StartRoute route) { heard = route; told = true; };
+            cards[4]->click();
+            settle();
+            require(told && heard == desktop::StartRoute::Import, "Choosing a card reports its route");
+            require(window.showing_home(),
+                    "But choosing is not starting: the home screen is still there");
+            require(home->chosen_route() == desktop::StartRoute::Import, "And the page remembers it");
+            require(cards[4]->isChecked() && !cards[0]->isChecked(),
+                    "Exactly one card is chosen at a time");
+            cards[0]->click();
+            settle();
+            require(home->chosen_route() == desktop::StartRoute::Conceptual, "And the choice moves back");
+
+            // The illustration: drawn, not loaded, and told what to say rather
+            // than built around one caller.
+            {
+                auto* flow = home->hero();
+                require(flow != nullptr, "The home screen carries the illustration");
+                require(flow->items().size() == 3, "Which shows the three stages of the work");
+                require(flow->items()[0].title == "Conceptual"
+                            && flow->items()[1].title == "Relational"
+                            && flow->items()[2].title == "SQL",
+                        "Named as the product names them");
+                // The same drawing says something else when asked to. This is
+                // what makes it a component rather than a picture of this one
+                // screen.
+                flow->show_items(desktop::WelcomeFlowIllustration::marketing_cards(
+                    desktop::tokens(desktop::ThemeId::Azure)));
+                require(flow->items()[0].title == "Design"
+                            && flow->items()[2].title == "Generate",
+                        "It can be given other words entirely");
+                // And anything a caller invents.
+                std::vector<desktop::HeroOrbitItem> mine;
+                desktop::HeroOrbitItem one;
+                one.id = "mine";
+                one.title = "Anything";
+                one.subtitle = "at all";
+                one.icon = desktop::HeroIcon::Relational;
+                mine.push_back(one);
+                flow->show_items(mine);
+                require(flow->items().size() == 1 && flow->items()[0].subtitle == "at all",
+                        "Including a caller's own, with a subtitle");
+                flow->show_items({});
+                require(flow->items().size() == 3 && flow->items()[0].title == "Conceptual",
+                        "And asking for none puts the product's own back");
+                // Painted rather than fetched: it renders into whatever size
+                // it is given, which a bitmap of one size could not.
+                QImage small(160, 90, QImage::Format_ARGB32);
+                small.fill(Qt::transparent);
+                flow->resize(160, 90);
+                flow->render(&small);
+                QImage large(520, 280, QImage::Format_ARGB32);
+                large.fill(Qt::transparent);
+                flow->resize(520, 280);
+                flow->render(&large);
+                const auto inked = [](const QImage& of) {
+                    int count = 0;
+                    for (int y = 0; y < of.height(); ++y)
+                        for (int x = 0; x < of.width(); ++x)
+                            if (qAlpha(of.pixel(x, y)) > 8) ++count;
+                    return count;
+                };
+                require(inked(small) > 200 && inked(large) > inked(small) * 3,
+                        "It is drawn at whatever size it is given, not scaled from one");
+
+                // Motion: a twelve-second drift, a card the pointer rests on
+                // holding its place while the rest carry on, and a reduced-
+                // motion state that is truly still rather than merely paused.
+                flow->resize(520, 280);
+                require(flow->moving(), "The illustration drifts by default");
+                const auto turning = flow->turn_of(1);
+                settle_for(140);
+                require(flow->turn_of(1) != turning,
+                        "Its cards keep turning while nothing is asked of it");
+
+                const QPointF over_first(520 * 0.19, 280 * 0.34);
+                QMouseEvent hover(QEvent::MouseMove, over_first, over_first, Qt::NoButton,
+                                  Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(flow, &hover);
+                require(flow->hovered_card() == 0,
+                        "The pointer is found to be over the card that sits there");
+                const auto held = flow->turn_of(0);
+                const auto elsewhere = flow->turn_of(2);
+                settle_for(140);
+                require(flow->turn_of(0) == held,
+                        "And that card's place in the loop does not move while it is rested on");
+                require(flow->turn_of(2) != elsewhere,
+                        "While a card the pointer is not over keeps going");
+
+                QEvent gone(QEvent::Leave);
+                QApplication::sendEvent(flow, &gone);
+                require(flow->hovered_card() == -1, "Leaving lets every card go again");
+
+                flow->set_moving(false);
+                require(!flow->moving(), "Motion can always be turned off");
+                QImage still_a(200, 108, QImage::Format_ARGB32);
+                still_a.fill(Qt::transparent);
+                flow->resize(200, 108);
+                flow->render(&still_a);
+                settle_for(120);
+                QImage still_b(200, 108, QImage::Format_ARGB32);
+                still_b.fill(Qt::transparent);
+                flow->render(&still_b);
+                require(still_a == still_b,
+                        "With motion off, nothing changes however long is waited");
+                flow->set_moving(true);
+                require(flow->moving(), "And it can be turned back on");
+
+                // What a platform asks for is read once, at the start, and
+                // an explicit call always outranks it afterwards.
+                qputenv("ERDFLOW_REDUCED_MOTION", "1");
+                desktop::WelcomeFlowIllustration asked_for_stillness(nullptr);
+                require(!asked_for_stillness.moving(),
+                        "A platform that asks for stillness is given it from the start");
+                qunsetenv("ERDFLOW_REDUCED_MOTION");
+                desktop::WelcomeFlowIllustration asked_for_nothing(nullptr);
+                require(asked_for_nothing.moving(), "And without that ask, it drifts as usual");
+            }
+
+            // What the project is called and where it goes.
+            auto* form = home->details();
+            require(form != nullptr, "The home screen asks for the project's details");
+            auto* name = child<QLineEdit>(window, "projectName");
+            auto* where = child<QLineEdit>(window, "projectLocation");
+            auto* create_button = child<QPushButton>(window, "projectCreate");
+            require(child<QPlainTextEdit>(window, "projectDescription") != nullptr,
+                    "Including a description, which is optional");
+            require(child<QCheckBox>(window, "projectOwnFolder")->isChecked(),
+                    "And whether to make a folder for it, which it does by default");
+            require(!where->text().isEmpty(), "Somewhere real to begin");
+
+            // Create checks what is required rather than being greyed out: a
+            // dead button says nothing about which field is empty.
+            name->clear();
+            settle();
+            require(!form->complete(), "A project with no name is not ready to be made");
+            bool made = false;
+            auto form_creates = form->create;
+            form->create = [&] { made = true; };
+            create_button->click();
+            settle();
+            require(!made, "So pressing Create does not make one");
+            auto* trouble = child<QLabel>(window, "projectTrouble");
+            require(trouble->isVisible() && trouble->text().contains("name"),
+                    "And it says which field is missing");
+            name->setText("University Management");
+            settle();
+            require(form->complete(), "Naming it makes it ready");
+            require(!trouble->isVisible(), "And the complaint goes when it is put right");
+            create_button->click();
+            settle();
+            require(made, "Now Create makes it");
+            require(form->project_name() == "University Management", "Under the name given");
+
+            // Browse asks the platform, and the page never opens that chooser
+            // itself -- which is what lets this run with nobody here.
+            QString asked_from;
+            home->ask_where = [&](const QString& start) { asked_from = start; return QString("/tmp/erdflow-demo"); };
+            child<QPushButton>(window, "projectBrowse")->click();
+            settle();
+            require(!asked_from.isEmpty(), "Browse asks where to start from");
+            require(where->text() == "/tmp/erdflow-demo", "And takes the answer");
+
+            // The window, not the page, decides where a route goes. Checked by
+            // asking whether it has been wired rather than by following it:
+            // every route ends in something that stops and waits for
+            // somebody -- a discard prompt, a file chooser -- and a test has
+            // nobody to answer them.
+            form->create = form_creates;
+            require(home->route_chosen != nullptr,
+                    "The window says where each route goes");
+
+            // Cancel is the one way out of the form that asks nothing.
+            window.show_home(true);
+            settle();
+            require(window.showing_home(), "Back on the home screen");
+            child<QPushButton>(window, "projectCancel")->click();
+            settle();
+            require(!window.showing_home(), "Cancel leaves the home screen for the work");
+
+            window.show_home(false);
+            settle();
+        }
         window.load_example();
         settle();
         const auto original = window.editor().project();

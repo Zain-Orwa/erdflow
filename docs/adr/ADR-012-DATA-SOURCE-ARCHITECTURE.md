@@ -7,6 +7,14 @@
 > look like afterwards, and whether it is a gain or a loss. He decides.
 > Full rule: [CLAUDE.md](../../CLAUDE.md).
 
+> **Amended by [ADR-022](ADR-022-FOUR-VISIBLE-WORKSPACES-AND-AZURE-THEME.md), 2026-09-23.**
+> The product now shows **four** visible workspaces — Conceptual ERD,
+> Relational Design, SQL, Data — with Relational Schema and Physical / Table
+> Design presented through the single **Relational Design** workspace. What
+> this document says about them as *concepts* still holds: they remain
+> internally distinct. Only their presentation to the user has been merged.
+
+
 **Status:** Accepted
 
 **Reviewed:** 2026-09-14

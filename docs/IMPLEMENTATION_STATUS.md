@@ -7,7 +7,7 @@
 > look like afterwards, and whether it is a gain or a loss. He decides.
 > Full rule: [CLAUDE.md](../CLAUDE.md).
 
-**Updated:** 2026-09-20
+**Updated:** 2026-09-23
 
 **Scope:** Part 1 — a single-page Conceptual ERD editor foundation.
 
@@ -653,7 +653,7 @@ geometry changes use **Apply position and size**.
 
 | Phase | Evidence and remaining work |
 | --- | --- |
-| 0 — Architecture | Completed review; ADR-001–013 accepted. ADR-014 records implementation choices. ADR-015 records export and interchange formats, whose picture half is now implemented and whose relational half is not; ADR-016 records project organisation and the start experience, which is not implemented; ADR-017 records review comments, which are implemented and are deliberately kept apart from an element's description and from the Note element; ADR-018 records that search narrows the diagram rather than walking hit to hit, which is implemented; ADR-021 records relational identity and provenance, which is implemented. |
+| 0 — Architecture | Completed review; ADR-001–013 accepted. ADR-014 records implementation choices. ADR-015 records export and interchange formats, whose picture half is now implemented and whose relational half is not; ADR-016 records project organisation and the start experience, of which the Home screen and its five ways to start are implemented and recent projects, templates, project folders and thumbnails are not (see *The Home screen and the Azure theme*); ADR-017 records review comments, which are implemented and are deliberately kept apart from an element's description and from the Note element; ADR-018 records that search narrows the diagram rather than walking hit to hit, which is implemented; ADR-021 records relational identity and provenance, which is implemented; ADR-022 records four visible workspaces, the theme token resolver, the menu bar and the start-route readiness gate, of which the token resolver, the Azure theme and the readiness gate are implemented, the menu bar order is implemented for the native menu bar, and the workspaces are not yet dressed in Azure. |
 | 1 — Build foundation | Exit criteria met: layered CMake targets, warning flags, Debug/Release, passing suites, macOS launch, and committed repository state. Windows/Linux instructions exist but those platforms are unverified. |
 | 2 — Shell | Functional desktop shell delivered. Future Schema/Table/SQL/Data navigation waits for usable destinations. |
 | 3 — Commands | Implemented Qt-free semantic operations, atomic deltas, dirty state, bounded undo/redo. |
@@ -667,7 +667,7 @@ geometry changes use **Apply position and size**.
 | 13 — One model | Complete. One conceptual model with no modes; logical types with a length, the identifier/required/unique rules and the schema comment, all always present and gathered in a collapsible "For the schema" section whose state is a user preference rather than project data. The earlier Basic/Convertible mode design is withdrawn and removed; files that recorded a mode still open. |
 | 14 — Readiness | Partial. A relationship side records whether it was answered, so a default can no longer be read as a choice; the full SQL type catalogue is offered with sizes and scales; and the conversion decisions persist against stable identities. Not implemented: `readiness` itself, and the structured policy of ADR-009 — Domain Invariant Violation, Blocking Error, Warning, Information, Unresolved Decision — that conversion will gate on. |
 | 15 — Project files | Single-page native format foundation delivered early to protect the current editor's work. No historical migration or recovery system. |
-| 16–17 — Pages/editor milestone | Not complete; multiple pages, the remaining conceptual semantics, and the start screen, templates and project folders of ADR-016 are required. |
+| 16–17 — Pages/editor milestone | Not complete; multiple pages, the remaining conceptual semantics, and the recent projects, templates, project folders and thumbnails of ADR-016 are required. The start screen itself is built. |
 | 18 onward | Import, provenance, physical design, SQL, data, and later production/ecosystem features remain planned. Schema generation has a preview ahead of them — see below. |
 | 24 — Schema workspace | Not started as a workspace. What exists is a **preview** of it: the conversion read as tables, drawn beside the diagram, with the questions it cannot settle asked on the tables they concern. It owns no relational objects, has no identities of its own, and is worked out afresh from the project every time. See the section below. |
 | 35 — Export | Partial, and pulled forward the way Phase 15 was, because ADR-015 splits export into halves with different prerequisites and neither the pictures nor the listings need anything later. Implemented: the pictures, their options, the project carried inside SVG and PNG, and all four documentation listings, offered together under Export. Not implemented: a multi-page PDF of a project, which waits for the multiple pages of Phase 16; the published JSON Schema for `.erdx`; the outline-text option for a pixel-exact handoff; and the whole schema half — `.sql`, Mermaid ER and DBML — which cannot precede the Phase 24 workspace it would read from. |
@@ -996,6 +996,87 @@ The Part 1 checklist is a coverage inventory, not a replacement for semantic
 prerequisites. Persistence was deliberately pulled into this usable slice so
 newly drawn diagrams can survive application shutdown. This does not advance
 conversion, SQL, AI, or data features ahead of the roadmap.
+
+## The Home screen and the Azure theme
+
+Built under ADR-022, in the stages of the Azure programme whose list is kept
+outside the repository at `erdflow-notes/UI-AZURE-TASKS.md`. What is built:
+
+- **ERDFlow Azure** is a twentieth theme, `erdflow.azure`, and the theme of a
+  fresh profile. A profile that has already chosen a theme keeps it, and the
+  nineteen themes that were there before are unchanged and still offered.
+  Azure is fully specified as a set of tokens (`Tokens` in `theme.hpp`): colours,
+  radii, shadows and text styles. The other nineteen derive theirs from their
+  own palette through a resolver that runs once when a theme is put on and is
+  cached, never while painting. Azure's primary is `#1E88E5`. A selected row,
+  where white lettering sits on filled blue, uses `#1976D2` instead: an
+  accessibility override derived from Azure (ADR-022 §9.3), because white on
+  `#1E88E5` is 3.68:1 and every theme is held to 4.5:1 for ordinary text.
+- **ERDFlow opens on the Home screen** (`HomePage`), with the work behind it.
+  **Home** in the menu bar goes back to it. Panels that were open are put away
+  while it is up and come back with the work; a panel that was closed stays
+  closed. A file named on the command line, or `--example`, goes straight to
+  the work.
+- The screen has **three columns**: a sidebar of nine rows, a centre that
+  scrolls rather than squeezes, and a *Learn more* panel on the right. The
+  learning panel goes when the window is narrower than 1180 pixels and the
+  sidebar when it is narrower than 880, rather than either being squashed.
+- The centre says **Welcome to ERDFlow** and *Design. Model. Convert.
+  Generate.* beside a **drawn illustration** (`WelcomeFlowIllustration`): a
+  database on a platform, with curved lines out to three cards: Conceptual,
+  Relational and SQL. It is painted, not loaded, in the theme's own tokens,
+  at any size. It is a component, not a picture of this screen: the cards are
+  data (`HeroOrbitItem`) and any caller can give it other words.
+- **The illustration moves, gently, and can always be made still.** Each card
+  circles its resting place once every twelve seconds, never more than four
+  pixels out; the lines follow their cards, pulse faintly, and the database
+  breathes. A card the pointer rests on holds still while the others carry on.
+  The clock runs only while the Home screen is showing. Setting
+  `ERDFLOW_REDUCED_MOTION=1` starts it still, with every card at rest rather
+  than frozen partway. Nothing is conveyed by the motion alone.
+- **Five ways to start**, as cards in a fixed order with fixed wording:
+  *Conceptual Model First*, *Relational Design First*, *SQL First*, *From
+  Template or Example* and *Import Existing*. Each is a real control: it takes
+  keyboard focus and is read out by name and description. Pressing a card
+  **chooses** it and nothing more; **Create Project** is what starts. *Relational
+  Design First* and *SQL First* are shown in their places, marked *Coming soon*
+  and not enabled, because what is behind them is not built: Relational Design
+  First waits for ADR-021 Step B, and SQL First for SQL to be parsed into
+  Relational Design and round-tripped (ADR-022 §9.2).
+- **Project details** beside the cards: a name, a location with **Browse…**, an
+  optional description, and *Create project folder*, ticked by default.
+  **Create Project** checks the name and location when pressed and says which
+  is missing, rather than being greyed out.
+- What Create does, by route: **Conceptual Model First** opens a new project
+  named from the form; **From Template or Example** opens the bundled University
+  example; **Import Existing** opens the Open dialog. **Cancel** leaves the Home
+  screen for the work.
+
+Not built yet, though some of it is on screen:
+
+- **Create ignores the location, the description and *Create project
+  folder*.** The project is made in memory, unsaved, carrying only its name.
+- Of the sidebar's nine rows, only **New Project**, **Open Project** and
+  **Examples** do anything. **Recent**, **Templates**, **Import**, **Settings**
+  and **Help** are there and do nothing. None of the rows has its icon yet.
+- The learning panel's *Open an example project* and *View tutorials* are
+  lettering in the link colour, not links: nothing happens when they are
+  pressed.
+- There is no top bar of its own (the specification's `AppTopBar`). Its window
+  controls would need a frameless window, and the native frame is kept by
+  decision (ADR-022 §9.7). Safe parts of it may still be recreated.
+- The platform's own reduced-motion setting is not read. Qt has no
+  cross-platform way to ask, so `ERDFLOW_REDUCED_MOTION` is the only way in
+  today, behind one function where a native reading would plug in (ADR-022
+  §9.9).
+- There is no visual-regression testing yet. Its reference viewport is fixed
+  at 1440 × 1080 (4:3), which is a size to compare at, not a window size
+  (ADR-022 §9.6).
+- The workspaces themselves are not yet dressed in Azure. The interface still
+  says "Schema preview" and "Relational Schema" where the product now says
+  Relational Design.
+- Recent projects, templates beyond the one example, project folders and
+  thumbnails of ADR-016 are not built.
 
 ## System qualities in this implementation
 

@@ -23,7 +23,11 @@ int main(int argc, char* argv[]) {
     // remembered choice is applied before any window is built.
     QApplication::setStyle("Fusion");
     const QSettings settings;
-    const auto chosen = erdflow::desktop::theme_from_key(settings.value("theme", "office-light").toString());
+    // A profile that has chosen keeps its choice; only one that never has is
+    // given the new default. Somebody who settled on a theme must not find it
+    // swapped out from under them because the shipped default moved.
+    const auto chosen = erdflow::desktop::theme_from_key(
+        settings.value("theme", erdflow::desktop::default_theme_key()).toString());
     erdflow::desktop::apply_theme(app, chosen);
     QCommandLineParser parser;
     parser.setApplicationDescription("ERDFlow conceptual ERD editor");
